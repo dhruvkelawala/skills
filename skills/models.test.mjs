@@ -63,3 +63,54 @@ test("no skill text names a model", () => {
   ]);
   assert.deepEqual(named, []);
 });
+
+const config = JSON.parse(readFileSync(join(SKILLS, "models.json"), "utf8"));
+const { route, familyDriver } = await import("./t3-orchestration/route.mjs");
+const entries = [
+  ...Object.entries(config.aliases).map(([name, entry]) => [`alias ${name}`, entry]),
+  ...Object.entries(jobs).flatMap(([name, job]) =>
+    Object.values(job)
+      .flatMap((value) => [value].flat())
+      .filter((one) => one?.model && one.driver)
+      .map((one) => [`job ${name}`, one]),
+  ),
+];
+
+test("every routed model has an instance and runs through its own family's instance", () => {
+  const wrong = entries.flatMap(([label, { driver, model }]) => [
+    ...(config.instances[driver] ? [] : [`${label}: no instance for ${driver}`]),
+    ...(familyDriver(model) && familyDriver(model) !== driver ? [`${label}: ${model} on ${driver}`] : []),
+  ]);
+  assert.deepEqual(wrong, []);
+});
+
+test("each short name routes to exactly one alias", () => {
+  const names = Object.entries(config.aliases).flatMap(([name, alias]) => [name, ...(alias.names ?? [])]);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("Neon and Gemini route to Antigravity, and a named effort uses the provider's option", () => {
+  for (const name of ["neon", "Gemini", "antigravity", "gemini-4-carbon"]) {
+    assert.equal(route(name, undefined, config).delegate_task.target.providerInstanceId, "antigravity", name);
+  }
+  assert.deepEqual(route("neon", "xhigh", config).t3_thread_launch.modelSelection, {
+    instanceId: "antigravity",
+    model: "gemini-4-neon",
+    options: [{ id: "thought_level", value: "xhigh" }],
+  });
+  assert.equal(route("codex", undefined, config).delegate_task.target.model, config.aliases.sol.model);
+});
+
+test("the router prints a target when run through an installed skill symlink", async () => {
+  const { mkdtempSync, symlinkSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const dir = mkdtempSync(join(tmpdir(), "route-link-"));
+  try {
+    symlinkSync(join(SKILLS, "t3-orchestration"), join(dir, "t3-orchestration"));
+    const out = execFileSync(process.execPath, [join(dir, "t3-orchestration", "route.mjs"), "neon high"], { encoding: "utf8" });
+    assert.equal(JSON.parse(out).delegate_task.target.providerInstanceId, "antigravity");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
