@@ -1,6 +1,6 @@
 ---
 name: t3-orchestration
-description: Use when the user names a model, lab or harness for a delegate, subagent, reviewer or new T3 thread (Neon, Sol, Astra, Codex, Antigravity and the like), or switches the model future work runs on. Routes the name to its one provider instance with a single lookup, then starts the work.
+description: Use when the user names a model, lab or harness for a delegate, subagent, reviewer or new T3 thread (Neon the model, Sol, Astra, Codex, Antigravity and the like), or switches the model future work runs on. Routes the name to its one provider instance with a single lookup, then starts the work.
 ---
 
 # T3 orchestration
