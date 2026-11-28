@@ -1,0 +1,47 @@
+---
+name: t3-orchestration
+description: Use when the user names a model, lab or harness for a delegate, subagent, reviewer or new T3 thread (Neon, Sol, Astra, Codex, Antigravity and the like), or switches the model future work runs on. Routes the name to its one provider instance with a single lookup, then starts the work.
+---
+
+# T3 orchestration
+
+Each short name the user says maps to one provider instance and one model in the `aliases` of [models.json](../models.json). Route the name, confirm it once, and start the work. Routing is a lookup, not research: three tool calls from the user's words to a running child.
+
+## 1. Route the name
+
+Run the router from this skill's folder with the user's words, effort included:
+
+```sh
+node <this skill's folder>/route.mjs "neon high"
+```
+
+It takes a short name, a lab or harness name, or a full model id, which it routes by family. Copy what it prints, unchanged:
+
+- `delegate_task.target` for a delegate, subagent or reviewer.
+- `t3_thread_launch.modelSelection` for a new thread.
+
+An effort the user names overrides the alias default. When the routed instance and model are the thread's own and the user asked for no other settings, the host's native subagent tool applies instead.
+
+The alias table is the single source of truth for which instance and model id a name means. It outranks memory files, earlier briefs and run records. Memories still decide which name a kind of work gets, such as "this project builds on Sol". An older model id a memory pins to the same name is history.
+
+**Done when** you hold a target that route.mjs printed. When it prints an error, show it to the user and ask which model they meant.
+
+## 2. Confirm once per thread
+
+T3 expects one `orchestrator_capabilities` call per thread before the first `delegate_task`. Call it with `search` set to the router's `verify.search`. Read one fact from the result: whether the provider named in `verify.providerInstanceId` lists that model. Proxies re-export the same model under other providers, some under disguised ids, so other providers in the result are noise. The router's provider is the only candidate.
+
+When this thread already confirmed the same provider and model, skip the call.
+
+**Done when** you know whether the routed provider lists the model.
+
+## 3. Start the work
+
+Send `delegate_task` or `t3_thread_launch` with the printed target and the brief.
+
+When the routed provider does not list the model, or the call fails with `model_unavailable` or `provider_unavailable`, tell the user the provider, the model and the error, and hold that piece of work for their call. The same model on a different provider is a substitution too. model-policy's automatic fallback covers skill jobs; a model the user named waits for the user.
+
+**Done when** the child is running on the routed target, or the user knows exactly which route failed.
+
+## Updating the routes
+
+Edit `aliases` and `instances` in models.json. An alias has a `driver`, a `model`, a default `effort` and optional extra `names`; an instance gives the provider instance id for a driver and the name of its effort option. `node --test models.test.mjs` checks that every model runs through its own family's instance.
