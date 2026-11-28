@@ -100,3 +100,17 @@ test("Neon and Gemini route to Antigravity, and a named effort uses the provider
   });
   assert.equal(route("codex", undefined, config).delegate_task.target.model, config.aliases.sol.model);
 });
+
+test("the router prints a target when run through an installed skill symlink", async () => {
+  const { mkdtempSync, symlinkSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const dir = mkdtempSync(join(tmpdir(), "route-link-"));
+  try {
+    symlinkSync(join(SKILLS, "t3-orchestration"), join(dir, "t3-orchestration"));
+    const out = execFileSync(process.execPath, [join(dir, "t3-orchestration", "route.mjs"), "neon high"], { encoding: "utf8" });
+    assert.equal(JSON.parse(out).delegate_task.target.providerInstanceId, "antigravity");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

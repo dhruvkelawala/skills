@@ -6,7 +6,7 @@
 //   node route.mjs neon            -> Antigravity, default effort
 //   node route.mjs "sol max"       -> effort override
 //   node route.mjs gpt-6.1-terra   -> any model id, routed by its family
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const MODELS = fileURLToPath(new URL("../models.json", import.meta.url));
@@ -46,7 +46,8 @@ export function familyDriver(model) {
   return FAMILY.find(([prefix]) => prefix.test(model))?.[1];
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Installed skills are symlinks, so compare real paths.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // "neon high" may arrive as one argument or two.
   const [query, effort] = process.argv.slice(2).join(" ").trim().split(/\s+/);
   if (!query) {
