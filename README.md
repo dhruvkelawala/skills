@@ -64,7 +64,7 @@ node scripts/sync-skills.mjs --dry-run
 node scripts/sync-skills.mjs
 ```
 
-The script fills each agent's skill folder: `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills` and Pi's `~/.pi/agent/skills`. It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PI_CODING_AGENT_DIR` when they are set, and skips an agent that is not installed.
+The script fills each agent's skill folder: `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, Pi's `~/.pi/agent/skills` and Antigravity's `~/.gemini/config/skills`. It follows `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PI_CODING_AGENT_DIR` when they are set, and skips an agent that is not installed.
 
 - This repo's skills are linked from the clone the script runs in, so `git pull` updates them.
 - An outside skill can name a repository-relative `patch` in `outside-skills.json`. The installer applies it to the exact pinned files before comparing or installing them. A patch that no longer applies stops installation before any agent folder changes. `autoreview` uses this for Claude usage in its status output. Check it without a model using `python3 scripts/test-autoreview-usage.py <installed-autoreview-script>`.

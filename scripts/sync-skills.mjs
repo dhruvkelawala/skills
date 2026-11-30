@@ -105,6 +105,7 @@ function agentFolders(home, env, checkout, show) {
     ["claude", env.CLAUDE_CONFIG_DIR?.trim() || join(home, ".claude")],
     ["codex", env.CODEX_HOME?.trim() || join(home, ".codex")],
     ["pi", env.PI_CODING_AGENT_DIR?.trim() || join(home, ".pi", "agent")],
+    ["antigravity", join(home, ".gemini", "config")],
   ];
   for (const [agent, agentHome] of agents) {
     if (!existsSync(agentHome)) {
