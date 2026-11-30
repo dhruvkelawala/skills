@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(new URL("./sync-skills.mjs", import.meta.url));
 const caseInsensitiveDisk = existsSync(script.toUpperCase());
 
-function machine(t, { agents = [".claude", ".codex", ".pi/agent"] } = {}) {
+function machine(t, { agents = [".claude", ".codex", ".pi/agent", ".gemini/config"] } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "sync-skills-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "home");
@@ -46,7 +46,7 @@ function machine(t, { agents = [".claude", ".codex", ".pi/agent"] } = {}) {
     for (const key of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "XDG_CACHE_HOME"]) if (!(key in extraEnv)) delete env[key];
     return spawnSync(process.execPath, [join(checkout, "scripts", "sync-skills.mjs"), ...args], { cwd, env, encoding: "utf8" });
   };
-  const folders = { agents: join(home, ".agents/skills"), claude: join(home, ".claude/skills"), codex: join(home, ".codex/skills"), pi: join(home, ".pi/agent/skills") };
+  const folders = { agents: join(home, ".agents/skills"), claude: join(home, ".claude/skills"), codex: join(home, ".codex/skills"), pi: join(home, ".pi/agent/skills"), antigravity: join(home, ".gemini/config/skills") };
   return { root, home, checkout, pin, entry, list, run, folders };
 }
 
@@ -112,7 +112,12 @@ test("a dry run prints every link, install, update and removal, and changes noth
     `  link     model-policy -> ${own("model-policy")}`,
     `  link     pr -> ${own("pr")}`,
     "  link     grilling -> ~/.agents/skills/grilling",
-    "dry run: 17 changes, none made",
+    "~/.gemini/config/skills",
+    `  link     apr -> ${own("apr")}`,
+    `  link     model-policy -> ${own("model-policy")}`,
+    `  link     pr -> ${own("pr")}`,
+    "  link     grilling -> ~/.agents/skills/grilling",
+    "dry run: 21 changes, none made",
     "",
   ].join("\n"));
   assert.deepEqual(snapshot(folders), before);
@@ -263,7 +268,7 @@ test("an agent folder that is the shared folder under another name is synced onc
 });
 
 test("an agent folder whose relative link only looks like the shared folder is synced on its own", (t) => {
-  const m = machine(t, { agents: [".claude", ".pi/agent"] });
+  const m = machine(t, { agents: [".claude", ".pi/agent", ".gemini/config"] });
   // ~/.codex is a link, so its skills link resolves from the real folder, not from ~/.codex.
   const dotfiles = join(m.root, "dotfiles", "codex");
   mkdirSync(dotfiles, { recursive: true });
@@ -288,6 +293,7 @@ test("each agent's folder follows its config variable, and an agent that is not 
   const result = m.run([], { CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, PI_CODING_AGENT_DIR: join(m.root, "no-pi") });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^pi: skipped, .*\/no-pi does not exist$/m);
+  assert.match(result.stdout, /^antigravity: skipped, ~\/\.gemini\/config does not exist$/m);
 
   for (const folder of [join(claude, "skills"), join(codex, "skills")]) {
     assert.equal(linkTarget(join(folder, "pr")), join(m.checkout, "skills/pr"), folder);
