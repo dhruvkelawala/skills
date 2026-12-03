@@ -30,6 +30,7 @@
     "cua-driver": { "source": "trycua/cua", "sourceType": "github", "sourceUrl": "https://github.com/trycua/cua.git", "ref": "c2a21e764e2cc8b3a0a187aa9ca7d688265fe389", "skillPath": "libs/cua-driver/rust/Skills/cua-driver/SKILL.md" },
     "linear-cli": { "source": "schpet/linear-cli", "sourceType": "github", "sourceUrl": "https://github.com/schpet/linear-cli.git", "ref": "63463ac8a31d7a14b7a7d5964c363853d0089842", "skillPath": "skills/linear-cli/SKILL.md" },
     "homelab": { "source": "dhruvkelawala/homelab", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/homelab.git", "ref": "3eb560e0de0a622622bce838bed638a37b465a3f", "skillPath": "SKILL.md" },
-    "visual-explainer": { "source": "dhruvkelawala/visual-explainer", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/visual-explainer.git", "ref": "4453049bd22f9243adb7a994a48acf233c21455c", "skillPath": "plugins/visual-explainer/SKILL.md" }
+    "visual-explainer": { "source": "dhruvkelawala/visual-explainer", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/visual-explainer.git", "ref": "4453049bd22f9243adb7a994a48acf233c21455c", "skillPath": "plugins/visual-explainer/SKILL.md" },
+    "grilling-deck": { "source": "dhruvkelawala/grill-deck", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/grill-deck.git", "ref": "dde9ff57372a564f60c592d3cafc299f5868232d", "skillPath": "skills/grilling-deck/SKILL.md" }
   }
 }
