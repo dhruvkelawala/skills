@@ -13,19 +13,12 @@ test("Codex builds use the high-effort independent verifier and retain the revie
   assert.equal(jobs.reviewers.use.model, "claude-opus-5-5");
 });
 
-test("council includes Neon High on Antigravity alongside Claude and Codex members", () => {
-  assert.deepEqual(
-    jobs.council.members.find((m) => m.name === "Sol"),
-    { name: "Sol", driver: "codex", model: "gpt-6.2-sol", effort: "xhigh" },
-  );
-  assert.deepEqual(
-    jobs.council.members.find((m) => m.name === "Astra"),
-    { name: "Astra", driver: "codex", model: "gpt-6.2-astra", effort: "xhigh" },
-  );
-  assert.deepEqual(
-    jobs.council.members.find((m) => m.name === "Neon"),
+test("council seats Fable, Neon and overridable Astra at high effort across three labs", () => {
+  assert.deepEqual(jobs.council.members, [
+    { name: "Fable", driver: "claudeAgent", model: "claude-fable-5-2", effort: "high" },
     { name: "Neon", driver: "antigravity", model: "gemini-4-neon", effort: "high" },
-  );
+    { name: "Astra", driver: "codex", model: "gpt-6.2-astra", effort: "high", overridable: true },
+  ]);
 });
 
 test("skill jobs continue on the thread's family when their preferred family is unavailable", () => {
