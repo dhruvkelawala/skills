@@ -20,7 +20,7 @@ If the user's ask is itself modest and an obvious bigger version exists on the s
 Write down three things before touching code:
 
 - **Done**: the exact observable result, such as a number, a passing suite, a feature working in the running app, or 100% parity with a named reference.
-- **Proof**: a check outside your own judgement, such as a benchmark, the test suite, the running app driven end to end, a recording, or a comparison against the real API or the reference product. Measure the baseline now if the target is a number.
+- **Proof**: a check outside your own judgement that shows the result itself is right, not only that nothing broke, such as a benchmark, the test suite, the running app driven end to end, a recording, or a comparison against the real API or the reference product. Measure the baseline now if the target is a number.
 - **Invariant**: what must stay true while you push, such as behaviour, the public API, data, or the user's privacy promise in the spec.
 
 An extreme target with an ironclad invariant is a forcing function. Without the invariant it is vandalism.
@@ -30,14 +30,14 @@ An extreme target with an ironclad invariant is a forcing function. Without the 
 Every reason to do less is a blocker. Sort each one before it can shape the plan:
 
 - **Real**: hardware or API facts you confirmed by trying or from the vendor's own spec; credentials, logins, approvals or admin rights only the user or a named third party has; irreversible, production or security changes; product decisions the user has said are theirs; machine limits you measured (disk, memory, load); a promise in the project's spec; a harness or tool refusal.
-- **Inherited**: anything priced in human time ("1–2 weeks", "a big lift"); "nobody asked for it"; "no immediate benefit"; PR size; your own repair or retry budget; the cost of one more login or one more native build; the user's review time; quota or tokens the user called unlimited; a default rule or pin the user has overridden; phases that exist only because a human would sleep. Inherited blockers are dropped, not negotiated.
+- **Inherited**: anything priced in human time ("1–2 weeks", "a big lift"); "nobody asked for it"; "no immediate benefit"; PR size; your own repair or retry budget; the cost of one more login or one more native build; the user's review time; quota or tokens the user called unlimited; a default rule or pin the user has overridden; phases that exist only because a human would sleep. Inherited blockers are dropped, not negotiated. A blocker confirmed real is stated as a plain fact, not hedged as provisional, and the plan moves on to what is possible.
 - **Unverified**: "the docs suggest it won't work", "I don't think the API exposes that", "probably not possible". Try it. An experiment, a probe on the real account or a quick spike turns it into real or gone, usually in minutes.
 
 The tells that you are about to let an inherited blocker win are phrases like *follow-up*, *out of scope*, *for now*, *Phase 2*, *a simpler first step*, *MVP*, *we could also*, *shall I proceed*, an either/or when both fit, and any estimate in days. When you catch one in your draft, re-run this sort on it.
 
 ## 4. Plan in machine time
 
-Price work in files, tool calls, test runs and parallel workers, never in days. Where independent pieces exist and the environment can run parallel agents or threads, fan out instead of queueing. Plan to finish in this session; if the work outlives the user's day, keep shipping overnight rather than stopping at a human end of day.
+Price work in files, tool calls, test runs and parallel workers, never in days. Where independent pieces exist and the environment can run parallel agents or threads, fan out instead of queueing, and give each worker this skill's rules: the full target, its proof, and fixing small problems in place rather than filing them. Plan to finish in this session; if the work outlives the user's day, keep shipping overnight rather than stopping at a human end of day.
 
 ## 5. Build the whole thing
 
@@ -45,7 +45,7 @@ Price work in files, tool calls, test runs and parallel workers, never in days. 
 - Fix what you break or uncover on the way inside the same change when it is small (roughly under 30 lines) or caused by your change. File the rest only if it is truly separate.
 - Research before declaring anything missing. Read the source, the API reference, the hardware's capabilities, and check how others did it. "There's no way to do X" claims must come with what you checked.
 - When one part fails a gate, fix the part or the gate. Don't retreat to a smaller design because one check went red.
-- Ask the user only about a real blocker or a product fork in intent. Batch the questions, and keep building everything they don't block while you wait.
+- Ask the user only about a real blocker or a product fork in intent. Batch the questions, and keep building everything they don't block while you wait. A choice the user left to you ("build anything", "surprise me", "your call") is not a fork: make it, say what you picked so they can redirect, and start.
 
 ## 6. Hitting a wall
 
