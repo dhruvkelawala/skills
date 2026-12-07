@@ -52,10 +52,10 @@ On `main`, `master` or the default branch, create `<type>/<short-description>` w
 "$AUTOREVIEW" --mode branch --base <base-sha> --engine <engine> $ENGINE_FLAGS --max-priority P1
 ```
 
-4. Check every finding against the real code. Fix accepted findings, rerun the focused tests, and rerun the same helper command. Reject a finding only with a stated reason.
+4. Check every finding against the real code and weigh it by [review findings](../pr-watch/references/review-findings.md). Fix the findings it accepts, rerun the focused tests, and rerun the same helper command. Reject, file or ignore the rest with a stated reason.
 5. Heartbeat lines mean the helper is still working. Give a review at least thirty minutes before stopping it.
 
-**Complete when:** the helper exits 0 with no accepted or actionable findings for the current tree, the run record holds a clean autoreview for the current tree, or review was skipped by flag.
+**Complete when:** the helper's latest completed run on the current tree (a review that returned its findings, not a timeout or an engine failure) leaves nothing to fix under [when to stop](../pr-watch/references/review-findings.md#when-to-stop), the run record holds a clean autoreview for the current tree, or review was skipped by flag.
 
 ## 5. Commit
 

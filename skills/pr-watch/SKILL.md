@@ -32,7 +32,7 @@ A reviewer is any account that reviews PRs in this repository: a bot such as Cod
 
 ## Who hears from you
 
-These go out without asking: replies to threads where `bot` is true and resolving them, the request comment to a bot reviewer, commits, pushes, the PR body and opening the PR. So does a re-request to a person whose comment a push fixed (step 5 of the watch loop). Nothing else reaches a person in the user's name without the user's word. Draft these and hold them until the user says "post":
+These go out without asking: replies to threads where `bot` is true and resolving them, the request comment to a bot reviewer, an `edge-case` issue, commits, pushes, the PR body and opening the PR. So does a re-request to a person whose comment a push fixed (step 5 of the watch loop). Nothing else reaches a person in the user's name without the user's word. Draft these and hold them until the user says "post":
 
 - a reply in a thread where `bot` is false, and resolving that thread
 - a PR comment that answers a written review
@@ -91,7 +91,7 @@ Then go back to step 1 of the watch loop.
 
 ## Scope
 
-Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or review agent earns a fix when it is a real bug in the case the PR is for. Count the rest as nits, whatever severity the reviewer gave them: another path or a rare case, a test or guard the change doesn't need, extra compatibility, a small performance cost. Decline each nit in its thread with the reason, and list it under follow-ups in the report. Make each fix the smallest that clears its finding, and prefer one that deletes or narrows code. Before you hand a repair on, read its `git diff --shortstat` and cut what the finding doesn't need.
+Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or review agent earns a fix when it is a real bug in the case the PR is for. Count the rest as nits, whatever severity the reviewer gave them: another path, a test or guard the change doesn't need, extra compatibility, a small performance cost. Decline each nit in its thread with the reason, and list it under follow-ups in the report. Make each fix the smallest that clears its finding, and prefer one that deletes or narrows code. Before you hand a repair on, read its `git diff --shortstat` and cut what the finding doesn't need.
 
 ## Watch loop
 
@@ -110,7 +110,7 @@ Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or 
    - **A person.** The PR waits on them. Step 5 re-requests their review after a push that fixes one of their comments.
 4. On blocked, handle each reason:
    - **Failed check.** Read the log with `gh run view --log-failed` and fix the cause locally.
-   - **Unresolved thread with `bot: true`.** Read the whole thread with `gh api graphql` or `gh pr view --comments` (REST: `gh api repos/{owner}/{repo}/pulls/<n>/comments`, where a reply's `in_reply_to_id` names the thread's first comment), and rate the finding after checking it against the code and the PR's [scope](#scope). Fix accepted P0/P1 findings. For a P2 or P3 finding, add it and its thread link to the PR body's follow-ups list, reply with the [label](#the-label) and "Deferred to the PR's follow-ups list because this is a P2/P3 finding", naming its actual priority, then resolve the thread after posting the reply so the gate can proceed. A P2/P3 fix may ride along in the same commit as a P0/P1 fix; reply with the pushed commit and resolve it then. For an incorrect finding, reply with the reason and resolve it. Resolving has no REST call, so while the quota is spent, reply now and resolve after it resets.
+   - **Unresolved thread with `bot: true`.** Read the whole thread with `gh api graphql` or `gh pr view --comments` (REST: `gh api repos/{owner}/{repo}/pulls/<n>/comments`, where a reply's `in_reply_to_id` names the thread's first comment), and rate the finding after checking it against the code, the PR's [scope](#scope) and its trigger line under [review findings](references/review-findings.md), which also handles an edge case. Fix accepted P0/P1 findings. For a P2 or P3 finding, add it and its thread link to the PR body's follow-ups list, reply with the [label](#the-label) and "Deferred to the PR's follow-ups list because this is a P2/P3 finding", naming its actual priority, then resolve the thread after posting the reply so the gate can proceed. A P2/P3 fix may ride along in the same commit as a P0/P1 fix; reply with the pushed commit and resolve it then. For an incorrect finding, reply with the reason and resolve it. Resolving has no REST call, so while the quota is spent, reply now and resolve after it resets.
    - **Unresolved thread with `bot: false`.** Read the whole thread the same way and check it against the code. Fix a clear request, and hold its reply in step 5, once the fix commit exists. Answer a question in a held reply. For a request you would decline, hold a reply that gives your reason, and change no code. `post` resolves the thread after the reply, so when you need the person's answer before you can act, ask the user instead of holding a question.
    - **Written review** (`kind: "review"`). Read it and fix each clear point. Hold one PR comment that answers it point by point, in step 5 when a point needed a fix.
    - **Changes requested by a person.** Fix the points in their threads as above. Answer the points in the review's own text in one held comment, where `--review` takes the review's `node_id` from `gh api repos/{owner}/{repo}/pulls/<n>/reviews`. Leave their review in place: the gate shows CHANGES_REQUESTED until they review again. Once every point is fixed or answered in a draft, CHANGES_REQUESTED is no longer a repair: the PR waits on the user while anything is held, and then on the person.
@@ -138,7 +138,7 @@ Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or 
 - Gate result, the reviewers it required, the checks ignored, and any checks left in `notes`
 - Repairs made: the count, and one line per finding with its source thread or check link, the HEAD it was reviewed at, and the repair commit, so that `/promote` can use them
 - Findings rejected, with the reply posted or held
-- Follow-ups: each nit declined under [scope](#scope), with its thread link
+- Follow-ups: each nit declined under [scope](#scope), and each edge case filed or ignored, with its thread link
 - Reasons still open
 
 ## Credits
