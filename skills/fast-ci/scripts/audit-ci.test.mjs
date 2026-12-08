@@ -287,6 +287,51 @@ test("CLI flushes large piped JSON reports completely, round-trips --save-raw, a
     );
     assert.deepEqual(replay, parsed);
 
+    // Offline re-slicing applies --event, --branch and --workflow before --limit.
+    const multiFixture = path.join(tmp, "multi.json");
+    fs.writeFileSync(
+      multiFixture,
+      JSON.stringify({
+        repo: "acme/web",
+        runs: [
+          {
+            id: 1,
+            name: "Nightly",
+            workflow_id: 10,
+            path: ".github/workflows/nightly.yml",
+            event: "schedule",
+            head_branch: "main",
+            conclusion: "success",
+            run_attempt: 1,
+            created_at: iso(0),
+            jobs: [makeJob({ name: "full", created: 0, started: 1, completed: 1000 })],
+          },
+          {
+            id: 2,
+            name: "CI",
+            workflow_id: 20,
+            path: ".github/workflows/ci.yml@main",
+            event: "pull_request",
+            head_branch: "feat/fast",
+            conclusion: "success",
+            run_attempt: 1,
+            created_at: iso(0),
+            jobs: [makeJob({ name: "test", created: 0, started: 1, completed: 10 })],
+          },
+        ],
+      }),
+    );
+    const sliced = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [SCRIPT, "--from-file", multiFixture, "--event", "pull_request", "--branch", "feat/fast", "--workflow", "ci.yml", "--limit", "1", "--json"],
+        { encoding: "utf8" },
+      ),
+    );
+    assert.equal(sliced.counts.fetched, 1);
+    assert.equal(sliced.workflows[0].name, "CI");
+    assert.equal(sliced.workflows[0].p50, 10);
+
     assert.throws(
       () => execFileSync(process.execPath, [SCRIPT, "--limit", "0"], { stdio: "pipe" }),
       (err) => err.status === 2,

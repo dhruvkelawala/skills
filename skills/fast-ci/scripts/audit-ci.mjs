@@ -11,6 +11,7 @@
 
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
@@ -119,6 +120,27 @@ function attemptWallSeconds(jobs, runCreatedAt = null) {
   const runStart = parseTs(runCreatedAt);
   const start = runStart != null ? Math.min(runStart, ...starts) : Math.min(...starts);
   return Math.max(0, Math.max(...ends) - start);
+}
+
+export function filterRuns(runs, { workflow, branch, event } = {}) {
+  const wantEvent = event ? event.toLowerCase() : null;
+  const wantWorkflow = workflow ? String(workflow) : null;
+  const wantWorkflowLower = wantWorkflow ? wantWorkflow.toLowerCase() : null;
+  return runs.filter((run) => {
+    if (wantEvent && (run.event ?? "").toLowerCase() !== wantEvent) return false;
+    if (branch && run.head_branch !== branch) return false;
+    if (wantWorkflow) {
+      const wfId = run.workflow_id != null ? String(run.workflow_id) : "";
+      const rawPath = run.path ?? "";
+      const wfPath = rawPath.replace(/@.*$/, "");
+      const wfBase = wfPath ? path.posix.basename(wfPath) : "";
+      const wfName = (run.name ?? "").toLowerCase();
+      if (rawPath !== wantWorkflow && wfId !== wantWorkflow && wfPath !== wantWorkflow && wfBase !== wantWorkflow && wfName !== wantWorkflowLower) {
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
 export function auditRuns(runs, { conclusion = null, repo = null } = {}) {
@@ -455,7 +477,7 @@ async function main(argv) {
       const raw = JSON.parse(fs.readFileSync(values["from-file"], "utf8"));
       repo = repo ?? raw.repo ?? null;
       runs = Array.isArray(raw) ? raw : (raw.runs ?? []);
-      runs = runs.slice(0, limit);
+      runs = filterRuns(runs, { workflow: values.workflow, branch: values.branch, event: values.event }).slice(0, limit);
     } else {
       ({ repo, runs } = await fetchRuns({
         repo: values.repo,
