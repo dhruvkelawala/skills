@@ -163,8 +163,8 @@ async function send(contestant, body, { fetch, timeoutMs }) {
         // A redirect would resend the cases, and maybe the key, to another host, so it stops the call as an error.
         redirect: 'manual',
       });
-      const latencyMs = Math.round(performance.now() - started);
       const text = await response.text();
+      const latencyMs = Math.round(performance.now() - started);
       last = { status: response.status, latencyMs, attempts: attempt, body: parseJson(text), at: new Date().toISOString() };
       if (!RETRYABLE.has(response.status)) return last;
       await wait(retryDelay(response.headers.get('retry-after'), attempt));

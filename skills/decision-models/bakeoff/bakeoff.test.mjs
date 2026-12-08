@@ -144,6 +144,20 @@ test('probabilities outside 0 to 1, or that do not sum to 1, count as a malforme
   assert.ok(readFileSync(join(out, 'report.md'), 'utf8').includes('fake-jev'));
 });
 
+test('latency runs until the answer body has arrived, not just the headers', async () => {
+  const dir = fixtures([SUPPORT]);
+  const answer = JSON.stringify({ answers: { decision: { type: 'noul', noul: 0.9 } } });
+  const fetch = async () => new Response(new ReadableStream({
+    async start(controller) {
+      await new Promise((r) => setTimeout(r, 120));
+      controller.enqueue(new TextEncoder().encode(answer));
+      controller.close();
+    },
+  }), { status: 200 });
+  const summary = await run({ tasks: loadTasks([dir]), contestants: [JEV], env: { FAKE_KEY: 'k' }, fetch, out: mkdtempSync(join(tmpdir(), 'bakeoff-out-')) });
+  assert.ok(summary.rows[0].latencyMs.p50 >= 100, `p50 was ${summary.rows[0].latencyMs.p50}`);
+});
+
 test('URL parts come from the environment, and a missing one skips the contestant', () => {
   const clef = { ...JEV, url: 'https://api.cloudflare.com/accounts/{ACCOUNT}/ai/run/clef' };
   assert.equal(prepare(clef, { FAKE_KEY: 'k', ACCOUNT: 'abc' }).url, 'https://api.cloudflare.com/accounts/abc/ai/run/clef');
