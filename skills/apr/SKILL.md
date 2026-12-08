@@ -54,8 +54,9 @@ On `main`, `master` or the default branch, create `<type>/<short-description>` w
 
 4. Check every finding against the real code and weigh it by [review findings](../pr-watch/references/review-findings.md). Fix the findings it accepts, rerun the focused tests, and rerun the same helper command. Reject, file or ignore the rest with a stated reason.
 5. Heartbeat lines mean the helper is still working. Give a review at least thirty minutes before stopping it.
+6. Run the helper at most three times in one apr call, counting only completed runs. When the third still leaves something to fix, stop before step 5: commit and push nothing, and report each open finding with its trigger line and the fixes made so far. The user decides whether to fix more, file the rest or publish as is. A reviewer that keeps finding new cases after three rounds is chasing edge cases, and more rounds only grow the change.
 
-**Complete when:** the helper's latest completed run on the current tree (a review that returned its findings, not a timeout or an engine failure) leaves nothing to fix under [when to stop](../pr-watch/references/review-findings.md#when-to-stop), the run record holds a clean autoreview for the current tree, or review was skipped by flag.
+**Complete when:** the helper's latest completed run on the current tree (a review that returned its findings, not a timeout or an engine failure) leaves nothing to fix under [when to stop](../pr-watch/references/review-findings.md#when-to-stop), the run record holds a clean autoreview for the current tree, or review was skipped by flag. Hitting the three-run cap is a stop, not a completion.
 
 ## 5. Commit
 

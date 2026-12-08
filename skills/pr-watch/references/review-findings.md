@@ -28,7 +28,7 @@ When reviews flag the same area, one function or behaviour, in two rounds in a r
 
 ## When to stop
 
-The loop is done when the latest completed round leaves nothing open above low priority (P2 or P3 where the skill rates P0 to P3), judged by trigger lines rather than the reviewer's labels. A finding a repair didn't clear stays open when the next round reports it again. A round that timed out or failed doesn't count. Findings filed, ignored or declined with a reason don't keep it running. The skill's other gates still hold: required checks, pr-watch's gate, the repair budget and the three-strikes stop.
+The loop is done when the latest completed round leaves nothing open above low priority (P2 or P3 where the skill rates P0 to P3), judged by trigger lines rather than the reviewer's labels. A finding a repair didn't clear stays open when the next round reports it again. A round that timed out or failed doesn't count. Findings filed, ignored or declined with a reason don't keep it running. The skill's other gates still hold: required checks, pr-watch's gate, the repair budget, the three-strikes stop and each skill's cap on review rounds (`apr` three helper runs per call, `issue-to-pr` two passes, `council` three rounds).
 
 ## trunkr tiers
 
