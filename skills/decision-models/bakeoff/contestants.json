@@ -1,0 +1,273 @@
+{
+  "checked": "2026-12-07",
+  "contestants": [
+    {
+      "id": "jev-1.14",
+      "adapter": "systemone",
+      "url": "https://api.typesafe.ai/v1/systemone",
+      "model": "jev-1.14.0",
+      "auth": {
+        "env": "TYPESAFE_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.042,
+      "source": "https://docs.typesafe.ai/models.md",
+      "note": "Direct to TypeSafe, to measure the Gateway hop against gw-jev-1.14."
+    },
+    {
+      "id": "gw-jev-1.14",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "typesafe-ai/jev-1.14.0",
+      "provider": "typesafe-ai",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.042,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (typesafe-ai/jev-1.14.0)"
+    },
+    {
+      "id": "gw-mammoth-1",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "baseten/mammoth-1",
+      "provider": "baseten",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.1,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (baseten/mammoth-1)"
+    },
+    {
+      "id": "gw-elephant-1",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "baseten/elephant-1",
+      "provider": "baseten",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.035,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (baseten/elephant-1)"
+    },
+    {
+      "id": "gw-bison-1",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "baseten/bison-1",
+      "provider": "baseten",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.1,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (baseten/bison-1)"
+    },
+    {
+      "id": "gw-groundhog-1",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "baseten/groundhog-1",
+      "provider": "baseten",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.035,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (baseten/groundhog-1)"
+    },
+    {
+      "id": "gw-joey-1",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "baseten/joey-1",
+      "provider": "baseten",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.01,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (baseten/joey-1)"
+    },
+    {
+      "id": "gw-gemini-decision-1",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "google/gemini-decision-1",
+      "provider": "google",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.1,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (google/gemini-decision-1)"
+    },
+    {
+      "id": "gw-openai-luna-decisions",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "openai/gpt-6-luna-decisions",
+      "provider": "openai",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.1,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (openai/gpt-6-luna-decisions)"
+    },
+    {
+      "id": "gw-pplx-decider-v1.3",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "perplexity/pplx-decider-v1.3",
+      "provider": "perplexity",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.02,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (perplexity/pplx-decider-v1.3)"
+    },
+    {
+      "id": "gw-pplx-decider-flash-v1.3",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "perplexity/pplx-decider-flash-v1.3",
+      "provider": "perplexity",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.01,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (perplexity/pplx-decider-flash-v1.3)"
+    },
+    {
+      "id": "gw-microsoft-decision-1.1",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "microsoft/decision-1.1",
+      "provider": "azure",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.042,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (microsoft/decision-1.1)"
+    },
+    {
+      "id": "gw-parallel-decisions-fast",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "parallel/parallel-decisions-fast",
+      "provider": "parallel",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": null,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (parallel/parallel-decisions-fast)"
+    },
+    {
+      "id": "clef",
+      "adapter": "systemone",
+      "url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/cloudflare/clef",
+      "model": "clef",
+      "auth": {
+        "env": "CLOUDFLARE_API_TOKEN",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.24,
+      "source": "https://developers.cloudflare.com/ai/models/@cf/cloudflare/clef/"
+    },
+    {
+      "id": "clef-flash",
+      "adapter": "systemone",
+      "url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/cloudflare/clef-flash",
+      "model": "clef-flash",
+      "auth": {
+        "env": "CLOUDFLARE_API_TOKEN",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.038,
+      "source": "https://developers.cloudflare.com/ai/models/@cf/cloudflare/clef-flash/"
+    },
+    {
+      "id": "reax-1.4",
+      "adapter": "systemone",
+      "url": "https://api.decisionmodels.io/v1/systemone",
+      "model": "reax-1.4",
+      "headers": {
+        "S1-Region": "eu"
+      },
+      "auth": {
+        "env": "DECISIONMODELS_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0,
+      "note": "Free hosted preview with no availability commitment. Serves one request at a time per key, and takes at most 64 options per question, so 77-intent routing is unsupported and counts as wrong.",
+      "source": "https://decisionmodels.io/models/reax-1.4",
+      "maxConcurrency": 1
+    },
+    {
+      "id": "kev-27b",
+      "adapter": "systemone",
+      "url": "{KEV_BASE_URL}/v1/systemone",
+      "model": "kev-latest",
+      "auth": {
+        "env": "KEV_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer ",
+        "optional": true
+      },
+      "pricePerMillionInput": null,
+      "note": "Self-hosted; cost is GPU time.",
+      "source": "https://github.com/jaredpalmer/kev"
+    },
+    {
+      "id": "karpo-decision-31b",
+      "adapter": "systemone",
+      "url": "{KARPO_BASE_URL}/v1/systemone",
+      "model": "karpo-decision-31b",
+      "auth": {
+        "env": "KARPO_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer ",
+        "optional": true
+      },
+      "pricePerMillionInput": null,
+      "note": "Self-hosted with the REAX Engine; cost is GPU time.",
+      "source": "https://huggingface.co/MachinePulseAI/karpo-decision-31B"
+    }
+  ]
+}
