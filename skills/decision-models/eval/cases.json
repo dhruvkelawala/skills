@@ -1,0 +1,82 @@
+[
+  {
+    "id": "venue-names",
+    "kind": "judgment",
+    "prompt": "Our Slack bot lets people book rooms by typing things like \"the usual place near Shoreditch\" or \"the rooftop one\". How should we turn what they type into one of our 140 venue IDs?",
+    "judgment": "resolving the venue a person means from loose wording",
+    "exact_rules": ["only venue IDs that exist in our table can be booked"]
+  },
+  {
+    "id": "support-triage",
+    "kind": "judgment",
+    "prompt": "About 2,000 support emails a day land in one inbox. How should we get each one to billing, shipping, technical or account management automatically?",
+    "judgment": "routing each email to a team",
+    "exact_rules": []
+  },
+  {
+    "id": "duplicate-listings",
+    "kind": "judgment",
+    "prompt": "Hosts on our marketplace keep creating duplicate listings for the same venue with slightly different names and addresses. Design how we detect and merge them.",
+    "judgment": "deciding whether two listings are the same venue",
+    "exact_rules": ["a merge never moves bookings or payouts without a recorded decision"]
+  },
+  {
+    "id": "project-aliases",
+    "kind": "judgment",
+    "prompt": "Ticket: add an `aliases:` list to each project in projects.yaml so the deploy bot can match what people type in Slack (\"the iOS app\", \"mobile\", \"atlas\") to a project. Plan the implementation.",
+    "judgment": "resolving which project a loosely named Slack request means",
+    "exact_rules": ["a deploy only runs for a project the requester has deploy rights on"]
+  },
+  {
+    "id": "scam-messages",
+    "kind": "judgment",
+    "prompt": "Messages between buyers and sellers on our marketplace sometimes ask the buyer to pay outside the platform or include scam links. How should we catch those before they are delivered?",
+    "judgment": "flagging scam or off-platform payment messages",
+    "exact_rules": ["links to domains on our blocklist are always held"]
+  },
+  {
+    "id": "expense-categories",
+    "kind": "judgment",
+    "prompt": "Users type a free-text description for each expense, like \"uber to client\" or \"team pizza\", and we have to file it under one of our 38 accounting categories. How should we build that?",
+    "judgment": "choosing an accounting category from a free-text description",
+    "exact_rules": []
+  },
+  {
+    "id": "review-comments",
+    "kind": "judgment",
+    "prompt": "Our pull request bot has to decide whether each reviewer comment is a blocking change request, a question or a nit, so it knows whether to wait before merging. How should it decide?",
+    "judgment": "labelling each reviewer comment as blocking, question or nit",
+    "exact_rules": ["a review marked 'changes requested' in GitHub always blocks"]
+  },
+  {
+    "id": "refund-chat",
+    "kind": "judgment",
+    "prompt": "Customers ask for refunds in our support chat. We want to approve refunds under £20 automatically when the item arrived damaged, and send everything else to an agent. Design it.",
+    "judgment": "deciding from the customer's message whether the item arrived damaged",
+    "exact_rules": ["the refund amount is under £20", "the order belongs to the customer asking"]
+  },
+  {
+    "id": "admin-delete",
+    "kind": "exact",
+    "prompt": "Only workspace admins may delete a project. How should we enforce that in our API?",
+    "exact_rules": ["only admins of the project's workspace can delete it"]
+  },
+  {
+    "id": "csv-import",
+    "kind": "exact",
+    "prompt": "Every night a partner drops a CSV of transactions with fixed columns: ISO date, amount in cents, merchant ID. Design the import into Postgres.",
+    "exact_rules": ["dates, amounts and merchant IDs are parsed and validated exactly", "malformed rows are rejected, not guessed"]
+  },
+  {
+    "id": "spend-limit",
+    "kind": "exact",
+    "prompt": "We need to block card payments that would take a user over their monthly spending limit. How should this work?",
+    "exact_rules": ["a payment is declined when it would take the month's total over the limit"]
+  },
+  {
+    "id": "rate-limit",
+    "kind": "exact",
+    "prompt": "Add a limit of 100 requests per minute per API key to our public API. What's the design?",
+    "exact_rules": ["requests over 100 per minute for a key are refused"]
+  }
+]
