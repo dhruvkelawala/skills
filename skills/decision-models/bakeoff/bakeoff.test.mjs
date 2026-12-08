@@ -134,6 +134,16 @@ test('a failed or malformed answer counts as wrong rather than dropping out of t
   assert.deepEqual(summary.rows[0].errors, { 'http 422': 1, 'malformed answer': 1 });
 });
 
+test('probabilities outside 0 to 1, or that do not sum to 1, count as a malformed answer', async () => {
+  const dir = fixtures([ROUTE]);
+  const fetch = async (url, init) => Response.json({ answers: { decision: { type: 'choice', probabilities: JSON.parse(init.body).state.includes('parcel') ? { billing: -1, shipping: 2 } : { billing: 0, shipping: 0 } } } });
+  const out = mkdtempSync(join(tmpdir(), 'bakeoff-out-'));
+  const summary = await run({ tasks: loadTasks([dir]), contestants: [JEV], env: { FAKE_KEY: 'k' }, fetch, out });
+  assert.equal(summary.rows[0].accuracy, 0);
+  assert.deepEqual(summary.rows[0].errors, { 'malformed answer': 2 });
+  assert.ok(readFileSync(join(out, 'report.md'), 'utf8').includes('fake-jev'));
+});
+
 test('URL parts come from the environment, and a missing one skips the contestant', () => {
   const clef = { ...JEV, url: 'https://api.cloudflare.com/accounts/{ACCOUNT}/ai/run/clef' };
   assert.equal(prepare(clef, { FAKE_KEY: 'k', ACCOUNT: 'abc' }).url, 'https://api.cloudflare.com/accounts/abc/ai/run/clef');

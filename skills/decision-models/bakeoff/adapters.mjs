@@ -124,5 +124,11 @@ export function checkedAnswer(adapter, body, question) {
   if (!probabilities || !options.every((o) => Number.isFinite(probabilities[o]))) {
     throw new AnswerError(`answer is missing probabilities for: ${options.filter((o) => !Number.isFinite(probabilities?.[o])).join(', ')}`);
   }
+  const asked = options.map((o) => probabilities[o]);
+  const total = asked.reduce((sum, p) => sum + p, 0);
+  // Every stored answer in the December runs summed to within 0.02 of 1.
+  if (asked.some((p) => p < 0 || p > 1) || Math.abs(total - 1) > 0.02) {
+    throw new AnswerError(`answer is missing a probability distribution: values ${asked.join(', ')}`);
+  }
   return { ...answer, probabilities: Object.fromEntries(options.map((o) => [o, probabilities[o]])) };
 }
