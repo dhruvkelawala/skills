@@ -52,7 +52,8 @@ test("no skill text names a model", () => {
   const modelShapes = /\b(?:sonnet|opus|haiku|fable|gpt-\d[\w.-]*|claude-[a-z]+-\d[\w-]*|deepseek[\w/-]*|gemini[\w.-]*)\b/gi;
   const named = skillText.flatMap(({ path, text }) => [
     ...ids.filter((id) => text.includes(id)).map((id) => `${path}: ${id}`),
-    ...[...text.matchAll(modelShapes)].map(([name]) => `${path}: ${name}`),
+    // Decision models (gemini-decision-1, gpt-6-luna-decisions) are what decision-models compares, not models a skill runs on.
+    ...[...text.matchAll(modelShapes)].filter(([name]) => !/decision/i.test(name)).map(([name]) => `${path}: ${name}`),
   ]);
   assert.deepEqual(named, []);
 });

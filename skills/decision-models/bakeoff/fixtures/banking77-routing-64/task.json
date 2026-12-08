@@ -1,0 +1,14 @@
+{
+  "id": "banking77-routing-64",
+  "type": "choice",
+  "source": "PolyAI/banking77, test split (3080 rows), CC BY 4.0, https://huggingface.co/datasets/PolyAI/banking77",
+  "description": "Route a real customer message to one of 64 banking intents: the right one and 63 others.",
+  "wordings": {
+    "a": {
+      "instructions": "Which request is this customer message making?"
+    },
+    "b": {
+      "instructions": "A bank customer sent the message in the state. Pick the topic that best matches what they want help with."
+    }
+  }
+}
