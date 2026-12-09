@@ -151,3 +151,17 @@ test("the router prints a target when run through an installed skill symlink", a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("perf, hillclimb and fast-ci each carry the same perf-loop rules, since Antigravity reads no global AGENTS.md", () => {
+  const block = (skill) => {
+    const text = readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8");
+    return text.match(/^## Perf loop\n[\s\S]*?(?=^## )/m)?.[0];
+  };
+  const [perf, hillclimb, fastCi] = ["perf", "hillclimb", "fast-ci"].map(block);
+  assert.ok(perf, "perf has a ## Perf loop section");
+  assert.equal(hillclimb, perf, "hillclimb");
+  assert.equal(fastCi, perf, "fast-ci");
+  for (const rule of ["`perf-loop` job", "`distill` job", "xctrace", "instruments", "No iteration cap"]) {
+    assert.ok(perf.includes(rule), rule);
+  }
+});

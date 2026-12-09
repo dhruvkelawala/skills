@@ -18,6 +18,27 @@ These three rules hold on every change:
 2. **Never hide failures.** No retries, wider timeouts or skipped tests. A check that needs a retry has a bug; find and fix it.
 3. **Never check less.** Lint rules and required checks only stay or grow.
 
+## Perf loop
+
+perf, hillclimb and fast-ci carry this same section, because Antigravity reads no global `AGENTS.md`. Keep the three copies identical.
+
+**Where it runs.** The loop runs on the `perf-loop` job in the models file, `models.json` in the real directory that holds this skill's folder (`cd -P <this skill's folder>/.. && pwd`), through [model-policy](../model-policy/SKILL.md). A thread launched for this work starts on that job. When this thread runs on another model and the user named none for this run, start the whole request as one `delegate_task` child on the `perf-loop` entry and report its result. A model the user names for the run replaces the job.
+
+**Hang guard.** Run each command below with a hard timeout. Use the shell tool's timeout setting, or `perl -e 'alarm shift; exec @ARGV' <seconds> <command>`, which works on stock macOS.
+
+| Command | Timeout |
+| --- | --- |
+| `xctrace` | 15 minutes |
+| `instruments` | 15 minutes |
+| Simulator boot: `simctl boot`, `simctl bootstatus` | 5 minutes |
+| Device profilers: `devicectl`, `simpleperf`, `perfetto` | 15 minutes |
+
+A timed-out command is a failed command. Record its error, stop what it left running, such as a recording or a simulator this loop booted, and carry on with the next step or idea. When another command hangs a loop, add its row here, in all three skills.
+
+**No caps or check-ins.** No iteration cap, no max-iteration stop rule, and no check-in or question to the user during the loop. It ends only on this skill's own finish condition. The hang guard is the only guardrail.
+
+**Distill a big win.** After a kept win, run `git diff --shortstat <loop start>...HEAD`. When it changes more than about 1,000 lines, or touches crypto, auth, storage or public-release code such as signing, release workflows or published package contents, start the `distill` job at once, without asking. The thread that reports the win starts it: one fresh `delegate_task` child with `isolation: "worktree"`, given the loop's start commit, the win's commits, the measuring command with its before and after numbers, and the gate. It rewrites the win as small branches, each mergeable on its own as one PR, each with its own measured number and a green gate. The distilled branches replace the raw win in the report, and the raw commits stay on their own branch for reference. A smaller win that touches none of those areas goes straight to normal review.
+
 ## 1. Audit
 
 Pull the last 150 completed runs and split every job into `waiting`, `setup` and `running`, at p50 and p95. Use the bundled script:
