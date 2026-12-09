@@ -21,6 +21,17 @@ rows=0
 errors=0
 skipped=0
 
+has_cleanup_keep() {
+    local dir=${1%/}
+    [ -n "$dir" ] || dir=/
+    while :; do
+        [ -f "${dir%/}/.cleanup-keep" ] && return 0
+        [ "$dir" = / ] && return 1
+        dir=${dir%/*}
+        [ -n "$dir" ] || dir=/
+    done
+}
+
 worktree_row() {
     local wt=$1 head=$2 branch=$3 locked=$4 primary=$5
     local size age ts merged merge_status dirty status tracked untracked ignored remote_state tip unpushed bucket
@@ -72,6 +83,7 @@ worktree_row() {
     fi
     bucket=REVIEW
     if [ "$primary" = yes ]; then bucket=PRIMARY
+    elif has_cleanup_keep "$wt"; then bucket=HOLD-CLEANUP-KEEP
     elif [ "$locked" = yes ]; then bucket=HOLD-LOCKED
     elif [ "$dirty" = UNKNOWN ]; then bucket=HOLD-UNKNOWN
     elif [ "$tracked" -gt 0 ] || [ "$untracked" -gt 0 ]; then bucket=HOLD-DIRTY

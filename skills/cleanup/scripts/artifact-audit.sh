@@ -22,14 +22,30 @@ row() {
     printf '%s\t%s\t%s\t%s\t%s\t%q\t%q\n' "$kind" "$name" "${size:-UNKNOWN}" "$bucket" "$clean" "$worktree" "$path"
 }
 
+has_cleanup_keep() {
+    local dir=${1%/}
+    [ -n "$dir" ] || dir=/
+    while :; do
+        [ -f "${dir%/}/.cleanup-keep" ] && return 0
+        [ "$dir" = / ] && return 1
+        dir=${dir%/*}
+        [ -n "$dir" ] || dir=/
+    done
+}
+
 artifact_row() {
     local path=$1 worktree bucket
-    if worktree=$(git -C "${path%/*}" rev-parse --show-toplevel 2>/dev/null); then
-        if [ -n "$(find "$path" -name .git -print -quit 2>/dev/null)" ]; then bucket=HOLD-GIT-CHECKOUT
-        elif git -C "$worktree" check-ignore -q -- "$path"; then bucket=CANDIDATE-CHECK-USAGE
-        else bucket=HOLD-NOT-IGNORED; fi
+    worktree=$(git -C "${path%/*}" rev-parse --show-toplevel 2>/dev/null) || worktree=-
+    if has_cleanup_keep "$path"; then
+        bucket=HOLD-CLEANUP-KEEP
+    elif [ "$worktree" = - ]; then
+        bucket=HOLD-OUTSIDE-GIT
+    elif [ -n "$(find "$path" -name .git -print -quit 2>/dev/null)" ]; then
+        bucket=HOLD-GIT-CHECKOUT
+    elif git -C "$worktree" check-ignore -q -- "$path"; then
+        bucket=CANDIDATE-CHECK-USAGE
     else
-        worktree=- bucket=HOLD-OUTSIDE-GIT
+        bucket=HOLD-NOT-IGNORED
     fi
     row artifact "${path##*/}" "$bucket" delete "$worktree" "$path"
     artifacts=$((artifacts + 1))
@@ -43,7 +59,9 @@ done < <(find "$(cd "$root" && pwd -P)" -name .git -prune -o -type d \
 
 derived="$HOME/Library/Developer/Xcode/DerivedData"
 if [ -d "$derived" ]; then
-    row artifact DerivedData CANDIDATE delete - "$derived"
+    derived_bucket=CANDIDATE
+    if has_cleanup_keep "$derived"; then derived_bucket=HOLD-CLEANUP-KEEP; fi
+    row artifact DerivedData "$derived_bucket" delete - "$derived"
     artifacts=$((artifacts + 1))
 fi
 
