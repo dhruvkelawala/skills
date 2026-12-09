@@ -20,7 +20,7 @@ Post the thing, score, target, and gate in one line, then start. The user change
 Fix the scoring method and use it for every attempt:
 
 - A measured score, such as time, size, pass rate, or an eval, comes from one command. For a performance score, load the perf skill, answer its benchmark checklist for this command before you rely on it, and try ideas in its cheapest-first order.
-- A taste score comes from a critic: a helper (see Helpers) that did not make the change and scores the artifact against a short written rubric. The user is the final judge, as step 3 explains.
+- A taste score comes from a critic: a helper (see Helpers) that did not make the change and scores the artifact against a short written rubric. A score the user gives overrides the critic's, as step 3 explains.
 
 Score the baseline 3 times, or 5 times for timings, and note the median and the range. An attempt counts as better only when it beats the best kept score by more than that range.
 
@@ -76,22 +76,22 @@ For a taste score, show the final artifact with both the critic's and the user's
 
 perf, hillclimb and fast-ci carry this same section, because Antigravity reads no global `AGENTS.md`. Keep the three copies identical.
 
-**Where it runs.** The loop runs on the `perf-loop` job in the models file, `models.json` in the real directory that holds this skill's folder (`cd -P <this skill's folder>/.. && pwd`), through [model-policy](../model-policy/SKILL.md). A thread launched for this work starts on that job. When this thread runs on another model and the user named none for this run, start the whole request as one `delegate_task` child on the `perf-loop` entry and report its result. A model the user names for the run replaces the job.
+**Where it runs.** The loop runs on the `perf-loop` job in the models file, `models.json` in the real directory that holds this skill's folder (`cd -P <this skill's folder>/.. && pwd`), through [model-policy](../model-policy/SKILL.md). A thread launched for this work starts on that job. When this thread runs on another model and the user named none for this run, start the loop, meaning this skill's measuring and changing steps, as one `delegate_task` child on the `perf-loop` entry and report its result. A model the user names for the run replaces the job.
 
-**Hang guard.** Run each command below with a hard timeout. Use the shell tool's timeout setting, or `perl -e 'alarm shift; exec @ARGV' <seconds> <command>`, which works on stock macOS.
+**Hang guard.** Run each command below with a hard timeout: `perl -e 'alarm shift; exec @ARGV' <seconds> <command>`, which works on stock macOS, or the shell tool's own timeout when its limit reaches that long.
 
-| Command | Timeout |
+| Command | Timeout (seconds) |
 | --- | --- |
-| `xctrace` | 15 minutes |
-| `instruments` | 15 minutes |
-| Simulator boot: `simctl boot`, `simctl bootstatus` | 5 minutes |
-| Device profilers: `devicectl`, `simpleperf`, `perfetto` | 15 minutes |
+| `xctrace` | 900 |
+| `instruments` | 900 |
+| Simulator boot: `simctl boot`, `simctl bootstatus` | 300 |
+| Device profilers: `devicectl`, `simpleperf`, `perfetto` | 900 |
 
 A timed-out command is a failed command. Record its error, stop what it left running, such as a recording or a simulator this loop booted, and carry on with the next step or idea. When another command hangs a loop, add its row here, in all three skills.
 
 **No caps or check-ins.** No iteration cap, no max-iteration stop rule, and no check-in or question to the user during the loop. It ends only on this skill's own finish condition. The hang guard is the only guardrail.
 
-**Distill a big win.** After a kept win, run `git diff --shortstat <loop start>...HEAD`. When it changes more than about 1,000 lines, or touches crypto, auth, storage or public-release code such as signing, release workflows or published package contents, start the `distill` job at once, without asking. The thread that reports the win starts it: one fresh `delegate_task` child with `isolation: "worktree"`, given the loop's start commit, the win's commits, the measuring command with its before and after numbers, and the gate. It rewrites the win as small branches, each mergeable on its own as one PR, each with its own measured number and a green gate. The distilled branches replace the raw win in the report, and the raw commits stay on their own branch for reference. A smaller win that touches none of those areas goes straight to normal review.
+**Distill a big win.** Note the commit the loop starts from before its first change. When the loop ends with kept changes, check their combined diff once: `git diff --shortstat <loop start> <last kept commit>` for its size and `git diff --name-only <loop start> <last kept commit>` for its paths. A change that ships as its own PR is checked on that PR's diff, once, before the PR opens. When the diff changes more than about 1,000 lines, or touches crypto, auth, storage or public-release code such as signing, release workflows or published package contents, start the `distill` job at once, without asking. The thread that reports the win starts it: one fresh `delegate_task` child with `isolation: "worktree"`, given the loop's start commit, the win's commits, the measuring command with its before and after numbers, and the gate. It rewrites the win as small branches, each mergeable on its own as one PR, each with its own measured number and a green gate. The distilled branches replace the raw win in the report, and the raw commits stay on their own branch for reference. A smaller win that touches none of those areas goes straight to normal review.
 
 ## Helpers
 
