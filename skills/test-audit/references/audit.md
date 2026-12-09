@@ -10,7 +10,7 @@ Complete when every in-scope test file has a recorded result at the pinned SHA.
 
 ## 2. Ledger
 
-Split the in-scope tests into lanes along production owner boundaries rather than file names. A small audit is one lane; a whole subsystem gets one lane per owner, and each lane can go to its own read-only helper agent.
+Split the in-scope tests into lanes along production owner boundaries rather than file names. A small audit is one lane; a whole subsystem gets one lane per owner, and each lane can go to its own read-only helper. Run those helpers, and any other bulk marking or triage pass, on the `bulk-classify` job in the models file, `models.json` in the real directory that holds this skill's folder (`cd -P <this skill's folder>/.. && pwd`), through [model-policy](../../model-policy/SKILL.md). They mark tests and gather evidence only; they never edit tests or product code. Step 4's edits stay with this thread.
 
 Read each test in full, including its parameter tables, with its production owner, entry point, callers, callees, sibling tests, overlapping proof, CI routing and history. For a claim that rests on a dependency, read the dependency's source or types. Judge a test by its assertions, not its name. Give each test declaration one mark; a table is one declaration unless its rows need different marks:
 

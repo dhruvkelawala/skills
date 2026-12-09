@@ -1,8 +1,8 @@
 {
   "how": [
     "Each job below names a preferred model. A skill names the job, as in the `verifier` job, and never a model. Before selecting or replacing a model, follow model-policy/SKILL.md next to this file. A helper with no job runs on the thread's model.",
-    "Take the job's `use` entry. A job with no `use` entry has `onCodexThread` for a thread on a GPT model and `onClaudeThread` for any other thread. On a PR someone else wrote, `onTeammatePr` wins when the job has one. A job with `members` runs every member, each as its own entry, `name` labels that member in titles and reports, and `overridable: true` marks a thorough member the chair may override once the other sitting members pass and only low-impact objections remain.",
-    "An entry with `engine` runs through the autoreview script as `--engine <engine> --model <model>`, plus `--thinking <effort>`. Any other entry goes through `delegate_task`: `target.model` is `model`, `target.providerInstanceId` is `instances[driver].id`, and `effort` goes in `target.options` under `instances[driver].effortOption`. `t3-orchestration/route.mjs` prints that target for an alias or a model id.",
+    "Take the job's `use` entry. A job with no `use` entry has `onCodexThread` for a thread on a GPT model, `onAntigravityThread` for a thread on Antigravity or, in a review job, for work Antigravity wrote, and `onClaudeThread` for any other thread. On a PR someone else wrote, `onTeammatePr` wins when the job has one. A job with `members` runs every member, each as its own entry, `name` labels that member in titles and reports, and `overridable: true` marks a thorough member the chair may override once the other sitting members pass and only low-impact objections remain.",
+    "An entry with `engine` runs through the autoreview script as `--engine <engine> --model <model>`, plus `--thinking <effort>`. Any other entry goes through `delegate_task`: `target.model` is `model`, `target.providerInstanceId` is `instances[driver].id`, and `effort` goes in `target.options` under `instances[driver].effortOption`. `t3-orchestration/route.mjs` prints that target for an alias or a model id. No job runs at `xhigh` or `max`; an effort the user names applies to that run only.",
     "`ifUnavailable` applies to missing models or providers, authentication failures, exhausted quota, rate limits and service or capacity errors. `thread` continues on the available family with fresh independent context; autoreview keeps its helper and evaluations restart as a separate batch on the available driver. `skip` omits unavailable council members, filling seats when needed to keep two independent members. Follow model-policy/SKILL.md for routing, retry limits, strict user choices and recording the fallback.",
     "`aliases` maps the short names people use (Neon, Sol, a lab or a harness) to one entry each; t3-orchestration/SKILL.md routes them. `instances` names the one provider instance that runs each driver; every model of a family runs only through its own driver's instance."
   ],
@@ -17,49 +17,72 @@
     "fable": { "driver": "claudeAgent", "model": "claude-fable-5-2", "effort": "high" },
     "sonnet": { "driver": "claudeAgent", "model": "claude-sonnet-5-5", "effort": "high" },
     "haiku": { "driver": "claudeAgent", "model": "claude-haiku-5-5", "effort": "medium" },
-    "sol": { "names": ["codex", "gpt"], "driver": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
-    "astra": { "driver": "codex", "model": "gpt-6.2-astra", "effort": "xhigh" },
+    "sol": { "names": ["codex", "gpt"], "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
+    "astra": { "driver": "codex", "model": "gpt-6.2-astra", "effort": "high" },
     "neon": { "names": ["gemini", "antigravity"], "driver": "antigravity", "model": "gemini-4-neon", "effort": "high" }
   },
   "jobs": {
+    "build-default": {
+      "for": "the model a build thread launches on, from issue-to-pr and day, unless its work is perf, CI speed or optimization, and an arena candidate seat",
+      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "ifUnavailable": "thread"
+    },
+    "perf-loop": {
+      "for": "perf, hillclimb and fast-ci loops, build threads whose work is perf, CI speed or optimization, and an arena candidate seat",
+      "use": { "driver": "antigravity", "model": "gemini-4-neon", "effort": "high" },
+      "ifUnavailable": "thread"
+    },
+    "distill": {
+      "for": "rewriting a big or sensitive perf-loop win into small mergeable PRs, automatically after the win, and an arena candidate seat",
+      "use": { "driver": "claudeAgent", "model": "claude-fable-5-2", "effort": "high" },
+      "ifUnavailable": "thread"
+    },
+    "bulk-classify": {
+      "for": "test-audit ledger classification and other bulk triage; it never writes product code",
+      "use": { "driver": "claudeAgent", "model": "claude-haiku-5-5", "effort": "medium" },
+      "ifUnavailable": "thread"
+    },
     "eval": {
       "for": "verification-skill evaluation batches, with separate scores per driver",
-      "use": { "driver": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
+      "use": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "delulu-eval": {
       "for": "the delulu skill's replay eval: the agent under test, and a blind judge from another lab",
       "agent": { "driver": "claudeAgent", "model": "claude-opus-5-5" },
-      "judge": { "driver": "codex", "model": "gpt-6.2-sol", "effort": "high" },
+      "judge": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "parallel-worker": {
-      "for": "arena candidates and separate coverage workers, including swarm-style runs",
-      "use": { "driver": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
+      "for": "arena coverage workers and an arena candidate seat",
+      "use": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "artifact-review": {
       "for": "arena's independent judge and show-me-your-work's decision-trail audit",
-      "onClaudeThread": { "driver": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
+      "onClaudeThread": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
       "onCodexThread": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "onAntigravityThread": { "driver": "claudeAgent", "model": "claude-fable-5-2", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "reviewers": {
       "for": "/code-review's two reviewers",
-      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5" },
+      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "second-opinion": {
-      "for": "autoreview, preferably from the other model family than the thread's",
-      "onClaudeThread": { "engine": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
-      "onCodexThread": { "engine": "claude", "model": "claude-opus-5-5" },
+      "for": "autoreview, from another model family than the work's author, and never Sol on Antigravity work",
+      "onClaudeThread": { "engine": "codex", "model": "gpt-6.1-sol", "effort": "high" },
+      "onCodexThread": { "engine": "claude", "model": "claude-opus-5-5", "effort": "high" },
+      "onAntigravityThread": { "engine": "claude", "model": "claude-opus-5-5", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "verifier": {
       "for": "ship verify's independent verdict on a risky PR, or when the user says verify",
-      "onClaudeThread": { "driver": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
+      "onClaudeThread": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
       "onCodexThread": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
-      "onTeammatePr": { "driver": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
+      "onAntigravityThread": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "onTeammatePr": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "council": {
@@ -67,18 +90,18 @@
       "members": [
         { "name": "Fable", "driver": "claudeAgent", "model": "claude-fable-5-2", "effort": "high" },
         { "name": "Neon", "driver": "antigravity", "model": "gemini-4-neon", "effort": "high" },
-        { "name": "Astra", "driver": "codex", "model": "gpt-6.2-astra", "effort": "high", "overridable": true }
+        { "name": "Sol", "driver": "codex", "model": "gpt-6.1-sol", "effort": "high", "overridable": true }
       ],
       "ifUnavailable": "skip"
     },
     "teammate-prep": {
       "for": "preparing the review of a teammate's PR",
-      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5" },
+      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "research": {
-      "for": "the research skill and wayfinder's research tickets, through the Pi provider",
-      "use": { "driver": "pi", "model": "deepseek/deepseek-flash" },
+      "for": "the research skill and wayfinder's research tickets",
+      "use": { "driver": "claudeAgent", "model": "claude-sonnet-5-5", "effort": "high" },
       "ifUnavailable": "thread"
     }
   }

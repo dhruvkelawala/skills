@@ -154,13 +154,14 @@ describe("cases", () => {
 
 test("Codex is the default, with isolated homes, linked sign-in, configured model and a structured grade", () => {
   const demo = runDemo("succeeds", { agent: "default" });
+  const configured = JSON.parse(readFileSync(join(skillsDir, "models.json"), "utf8")).jobs.eval.use;
   assert.equal(demo.status, 0, demo.output);
   assert.deepEqual(demo.agents.map((a) => a.phase), ["create", "grade"], demo.output);
   assert.equal(new Set(demo.agents.map((a) => a.home)).size, 2);
   for (const a of demo.agents) {
     assert.equal(a.linkedAuth, true);
-    assert.equal(a.model, "gpt-6.2-sol");
-    assert.equal(a.effort, 'model_reasoning_effort="xhigh"');
+    assert.equal(a.model, configured.model);
+    assert.equal(a.effort, `model_reasoning_effort="${configured.effort}"`);
     assert.ok(a.skills.includes(join("verification-skill", "SKILL.md")));
   }
   assert.match(demo.section, /Driver: codex/);

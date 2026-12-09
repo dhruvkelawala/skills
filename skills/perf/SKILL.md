@@ -77,7 +77,7 @@ A baseline report is one line: the metric with its median and range, the limiter
 
 ## Diagnose mode
 
-Diagnose mode reads and measures only. It changes no product code and commits nothing. Read [references/diagnose.md](references/diagnose.md) for capture tools, artifact formats, and how to narrow each kind of signal.
+Diagnose mode reads and measures only. It changes no product code and commits nothing. It is not the perf loop: it runs in this thread on any model, and its one question below is a safety gate, not a check-in. Read [references/diagnose.md](references/diagnose.md) for capture tools, artifact formats, and how to narrow each kind of signal.
 
 1. Get the signal. With a supplied artifact, work from it as it is and leave the original untouched. Without one, reproduce the symptom on the live process and capture the smallest artifact that shows it. Ask before attaching to a shared or production process. **Done when** you have a readable artifact and have recorded the capture command and window.
 2. Reduce it to a ranked finding: the hot path, the chain that keeps memory alive, or the blocked thread. Hand a large artifact to a helper (see Helpers). **Done when** the finding has units and a query or script you can rerun.
@@ -85,6 +85,27 @@ Diagnose mode reads and measures only. It changes no product code and commits no
 4. Rate it: confirmed, when a live probe or a paired before-and-after capture agrees; supported hypothesis; or inconclusive. **Done when** the report states the rating and the next check that would settle it.
 
 Report the signal with its units, the source location, the rating, and the artifact paths. Offer the fix as `/perf <slow thing>`.
+
+## Perf loop
+
+perf, hillclimb and fast-ci carry this same section, because Antigravity reads no global `AGENTS.md`. Keep the three copies identical.
+
+**Where it runs.** The loop runs on the `perf-loop` job in the models file, `models.json` in the real directory that holds this skill's folder (`cd -P <this skill's folder>/.. && pwd`), through [model-policy](../model-policy/SKILL.md). A thread launched for this work starts on that job. When this thread runs on another model and the user named none for this run, start the loop, meaning this skill's measuring and changing steps and the distill check below, as one `delegate_task` child on the `perf-loop` entry and report its result. Changes an Antigravity model wrote count as Antigravity work when this thread reviews or verifies them, as [model-policy](../model-policy/SKILL.md) says. A model the user names for the run replaces the job.
+
+**Hang guard.** Run each command below with a hard timeout: `perl -e 'alarm shift; exec @ARGV' <seconds> <command>`, which works on stock macOS, or the shell tool's own timeout when its limit reaches that long.
+
+| Command | Timeout (seconds) |
+| --- | --- |
+| `xctrace` | 900 |
+| `instruments` | 900 |
+| Simulator boot: `simctl boot`, `simctl bootstatus` | 300 |
+| Device profilers: `devicectl`, `simpleperf`, `perfetto` | 900 |
+
+A timed-out command is a failed command. Record its error, stop what it left running, such as a recording or a simulator this loop booted, and carry on with the next step or idea. When another command hangs a loop, add its row here, in all three skills.
+
+**No caps or check-ins.** No iteration cap, no max-iteration stop rule, and no check-in or question to the user during the loop. It ends only on this skill's own finish condition. The hang guard is the only guardrail.
+
+**Distill a big win.** Note the commit the loop starts from before its first change. When the loop ends with kept changes, check their combined diff once: `git diff --shortstat <loop start> <last kept commit>` for its size and `git diff --name-only <loop start> <last kept commit>` for its paths. A change that ships as its own PR is checked on that PR's diff instead, once, before the PR opens. When the diff changes more than about 1,000 lines, or touches crypto, auth, storage or public-release code such as signing, release workflows or published package contents, start the `distill` job at once, without asking. The thread that ran the loop runs this check and starts it; a parent that delegated the loop passes the result on and starts none. It is one fresh `delegate_task` child with `isolation: "worktree"`, given the loop's start commit, the win's commits, the measuring command with its before and after numbers, and the gate. It rewrites the win as small branches, each mergeable on its own as one PR, each with its own measured number and a green gate. The distilled branches replace the raw win in the report, and the raw commits stay on their own branch for reference. A smaller win that touches none of those areas goes straight to normal review.
 
 ## Helpers
 
