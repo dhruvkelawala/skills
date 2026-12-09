@@ -11,7 +11,7 @@ Use this policy for every skill's model selection, including outside skills. It 
 
 Read [models.json](../models.json) for the job's preferred entry and `ifUnavailable`. Resolve it from the real parent of this skill's folder (`cd -P <this skill's folder>/.. && pwd`), so installed symlinks reach the same file. Match jobs by their `for` descriptions; a helper with no matching job starts on the thread's model. The preferences still apply while those models can run.
 
-A job that depends on the thread has one entry per thread family: `onClaudeThread`, `onCodexThread` for a thread on a GPT model, and `onAntigravityThread`. Pick by the family the thread runs on. The exception is work Antigravity wrote, on its own thread or in a child such as a `perf-loop` loop: the `second-opinion`, `verifier` and `artifact-review` jobs take `onAntigravityThread` for it from any thread. A thread on another provider takes `onClaudeThread`.
+A job that depends on the thread has one entry per thread family: `onClaudeThread`, `onCodexThread` for a thread on a GPT model, and `onAntigravityThread`. Pick by the family the thread runs on; a thread on another provider takes `onClaudeThread`. The exception is work Antigravity wrote, on its own thread or in a child such as a `perf-loop` loop: the `second-opinion`, `verifier` and `artifact-review` jobs take `onAntigravityThread` for it from any thread. A thread that did not write the work, such as one reviewing or verifying its PR later, knows it is Antigravity work when the PR body names the `perf-loop` job or an Antigravity model; without that note, it picks by its own family.
 
 Run every job at the effort its entry names, which is never above `high`. Use `xhigh` or `max` only when the user names it for that run.
 

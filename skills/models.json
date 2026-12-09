@@ -72,7 +72,7 @@
       "ifUnavailable": "thread"
     },
     "second-opinion": {
-      "for": "autoreview, from another model family than the thread's, and never Sol on an Antigravity thread",
+      "for": "autoreview, from another model family than the work's author, and never Sol on Antigravity work",
       "onClaudeThread": { "engine": "codex", "model": "gpt-6.1-sol", "effort": "high" },
       "onCodexThread": { "engine": "claude", "model": "claude-opus-5-5", "effort": "high" },
       "onAntigravityThread": { "engine": "claude", "model": "claude-opus-5-5", "effort": "high" },
