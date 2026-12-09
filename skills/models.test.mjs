@@ -13,7 +13,7 @@ const entriesOf = (job) =>
   );
 const onCodex = (entry) => entry.driver === "codex" || entry.engine === "codex";
 
-test("every OpenAI-lane job runs 6.1 Sol at high, and 6.2 Sol stays an opt-in alias", () => {
+test("every OpenAI-lane job runs 6.1 Sol at high", () => {
   const lane = Object.entries(jobs).flatMap(([name, job]) =>
     entriesOf(job).filter(([, entry]) => onCodex(entry)).map(([key, entry]) => [`${name}.${key}`, entry.model, entry.effort]),
   );
@@ -25,7 +25,6 @@ test("every OpenAI-lane job runs 6.1 Sol at high, and 6.2 Sol stays an opt-in al
     assert.ok(lane.some(([label]) => label === slot), slot);
   }
   assert.deepEqual(aliases.sol, { names: ["codex", "gpt"], driver: "codex", model: "gpt-6.1-sol", effort: "high" });
-  assert.deepEqual(aliases.sol62, { driver: "codex", model: "gpt-6.2-sol", effort: "high" });
 });
 
 test("no job runs at xhigh or max effort", () => {
