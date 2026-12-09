@@ -1,0 +1,22 @@
+$ node --test skills/models.test.mjs   # at 0ef7d31ab090ac5c089b561fbdd8935a90daf8b3
+✔ every OpenAI-lane job runs 6.1 Sol at high, and 6.2 Sol stays an opt-in alias (0.795125ms)
+✔ no job runs at xhigh or max effort (0.086459ms)
+✔ council seats Fable, Neon and an overridable 6.1 Sol at high effort across three labs (0.041625ms)
+✔ a job that depends on the thread covers Claude, Codex and Antigravity threads, and never puts Sol on an Antigravity thread (0.103666ms)
+✔ the perf, distill, bulk, build and research jobs run on their locked models, and reviewers pin high (0.037541ms)
+✔ skill jobs continue on the thread's family when their preferred family is unavailable (0.067583ms)
+✔ every job a skill names is in models.json (0.622333ms)
+✔ no skill text names a model (5.452166ms)
+✔ every routed model has an instance and runs through its own family's instance (0.28525ms)
+✔ each short name routes to exactly one alias (0.137458ms)
+✔ Neon and Gemini route to Antigravity, and a named effort uses the provider's option (0.16325ms)
+✔ the router prints a target when run through an installed skill symlink (28.306709ms)
+✔ perf, hillclimb and fast-ci each carry the same perf-loop rules, since Antigravity reads no global AGENTS.md (0.305417ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 86.122292
