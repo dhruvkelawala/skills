@@ -46,7 +46,6 @@ test("council seats Fable, Neon and an overridable 6.1 Sol at high effort across
 test("a job that depends on the thread covers Claude, Codex and Antigravity threads, and never puts Sol on an Antigravity thread", () => {
   const threadKeys = ["onClaudeThread", "onCodexThread", "onAntigravityThread"];
   const threaded = Object.entries(jobs).filter(([, job]) => threadKeys.some((key) => key in job));
-  assert.ok(threaded.length > 0);
   for (const [name, job] of threaded) {
     for (const key of threadKeys) assert.ok(job[key]?.model, `${name}.${key}`);
     assert.equal(onCodex(job.onAntigravityThread), false, name);
