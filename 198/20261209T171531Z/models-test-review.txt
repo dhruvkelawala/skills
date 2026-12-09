@@ -1,0 +1,25 @@
+$ node --test skills/models.test.mjs   # at 9b402aafdc6759989dfeb25f8fa007edc39dce54
+✔ every OpenAI-lane job runs 6.1 Sol at high (0.525666ms)
+✔ no job runs at xhigh or max effort (0.066584ms)
+✔ council seats Fable, Neon and an overridable 6.1 Sol at high effort across three labs (0.037792ms)
+✔ a job that depends on the thread covers Claude, Codex and Antigravity threads, and never puts Sol on an Antigravity thread (0.074208ms)
+✔ the perf, distill, bulk, build and research jobs run on their locked models, and reviewers pin high (0.034708ms)
+✔ skill jobs continue on the thread's family when their preferred family is unavailable (0.027625ms)
+✔ every job a skill names is in models.json (0.347625ms)
+✔ no skill text names a model (4.847125ms)
+✔ every routed model has an instance and runs through its own family's instance (0.10575ms)
+✔ each short name routes to exactly one alias (0.057125ms)
+✔ Neon and Gemini route to Antigravity, and a named effort uses the provider's option (0.09125ms)
+✔ the router prints a target when run through an installed skill symlink (21.129625ms)
+✔ perf, hillclimb and fast-ci each carry the same perf-loop rules, since Antigravity reads no global AGENTS.md (0.179708ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 57.315041
+
+$ node skills/t3-orchestration/route.mjs sol62   # at 9b402aafdc6759989dfeb25f8fa007edc39dce54
+No route for "sol62". Known names: opus, claude, fable, sonnet, haiku, sol, codex, gpt, astra, neon, gemini, antigravity; or pass a gemini-, gpt- or claude- model id.
