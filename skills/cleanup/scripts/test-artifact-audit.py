@@ -69,6 +69,16 @@ write(nested / "uncommitted.txt")
 repo(CODE / "tracked", "", ["target/keep.txt"])
 repo(CODE / "forced", "target/\n", ["target/vendored.txt"])
 write(CODE / "loose" / "node_modules" / "dep" / "index.js")
+# A folder containing .cleanup-keep, and everything under it, is held instead of a candidate.
+kept = CODE / "kept"
+repo(kept, "node_modules/\n.next/\n", ["index.js"])
+(kept / ".git" / "info" / "exclude").write_text(".cleanup-keep\n")
+(kept / ".cleanup-keep").write_text("")
+write(kept / "node_modules" / "dep" / "index.js")
+write(kept / "packages" / "web" / "node_modules" / "dep" / "index.js")
+kept_outside = CODE / "kept-outside"
+write(kept_outside / "node_modules" / "dep" / "index.js")
+(kept_outside / ".cleanup-keep").write_text("")
 
 before = snapshot()
 result = subprocess.run(["/bin/bash", str(SCRIPT), str(CODE)], env=ENV,
@@ -102,6 +112,9 @@ expect(feature / "node_modules", "artifact", "node_modules", "CANDIDATE-CHECK-US
 expect(CODE / "tracked" / "target", "artifact", "target", "HOLD-NOT-IGNORED", "delete", CODE / "tracked")
 expect(CODE / "forced" / "target", "artifact", "target", "HOLD-NOT-IGNORED", "delete", CODE / "forced")
 expect(CODE / "loose" / "node_modules", "artifact", "node_modules", "HOLD-OUTSIDE-GIT", "delete")
+expect(kept / "node_modules", "artifact", "node_modules", "HOLD-CLEANUP-KEEP", "delete", kept)
+expect(kept / "packages" / "web" / "node_modules", "artifact", "node_modules", "HOLD-CLEANUP-KEEP", "delete", kept)
+expect(kept_outside / "node_modules", "artifact", "node_modules", "HOLD-CLEANUP-KEEP", "delete")
 expect(nested, "artifact", "target", "HOLD-GIT-CHECKOUT", "delete", app)
 expect(HOME / "Library/Developer/Xcode/DerivedData", "artifact", "DerivedData", "CANDIDATE", "delete")
 expect(HOME / ".npm/_cacache", "cache", "npm", "CANDIDATE", "npm cache clean --force")
@@ -112,8 +125,18 @@ expect(HOME / ".cargo/registry", "cache", "cargo", "CANDIDATE", "delete")
 expect(HOME / ".bun/install/cache", "cache", "bun", "CANDIDATE", "delete")
 # Nested artifacts belong to the outer row, and other app caches are never listed.
 assert not any("left-pad" in path or "SomeApp" in path for path in by_path), result.stdout
-assert len(rows) == 13, result.stdout
-assert "artifacts=8 caches=5" in result.stderr, result.stderr
+assert len(rows) == 16, result.stdout
+assert "artifacts=11 caches=5" in result.stderr, result.stderr
+# Adding .cleanup-keep to an audited repo moves its ignored artifacts out of candidates.
+(app / ".cleanup-keep").write_text("")
+after_keep = subprocess.run(["/bin/bash", str(SCRIPT), str(app)], env=ENV,
+                            capture_output=True, text=True, check=True)
+after_lines = after_keep.stdout.splitlines()
+after_header = after_lines[0].split("\t")
+after_by_path = {unquote(r["PATH"]): r for r in
+                 (dict(zip(after_header, line.split("\t"))) for line in after_lines[1:])}
+assert after_by_path[str(app / "node_modules")]["BUCKET"] == "HOLD-CLEANUP-KEEP", after_keep.stdout
+assert after_by_path[str(app / ".next")]["BUCKET"] == "HOLD-CLEANUP-KEEP", after_keep.stdout
 # A code root that holds $HOME still lists Xcode's DerivedData once.
 home_run = subprocess.run(["/bin/bash", str(SCRIPT), str(HOME)], env=ENV,
                           capture_output=True, text=True, check=True)
