@@ -16,7 +16,7 @@ Write the done condition, common grounding, exact base/head when relevant, and v
 - **Candidates:** give every worker the same brief. Keep a rubric of three to six gradeable criteria for the later judge. Declare `best-of` by default, `rank all` for comparison, or `first pass` when the first independently verified result is enough.
 - **Coverage:** assign non-overlapping slices and list which are required. A mixed run can race candidates within a slice, but every required slice must still finish.
 
-Use the `parallel-worker` job from [models.json](../models.json) and apply [model-policy](../model-policy/SKILL.md), including explicit user choices and availability fallback. For a model race, name each arm's configured model and settings before launching. Same-model attempts count as separate attempts, not model diversity.
+Route seats through [models.json](../models.json) and [model-policy](../model-policy/SKILL.md), including explicit user choices and availability fallback. Candidates come from different labs: seat 1 on the `build-default` job, seat 2 on the `perf-loop` job, seat 3 on the `parallel-worker` job, seat 4 on the `distill` job, then the same order again. Coverage slices run on the `parallel-worker` job. Name each seat's job, model and settings before launching. Same-model attempts count as separate attempts, not model diversity.
 
 Give each writer its own worktree from the pinned base, or its own artifact directory for prose. Separate worktrees can still share ports, accounts and external state; allocate those through the repo's isolation recipe. Reviewers read frozen outputs. Keep the parent as the sole writer of shared state and any [decision log](../show-me-your-work/SKILL.md).
 

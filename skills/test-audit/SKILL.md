@@ -9,7 +9,7 @@ A test earns its place by guarding behaviour a caller can observe and by going r
 
 - **Authoring.** You are about to add or change a test. Pass the authoring gate for each one.
 - **Review.** You are judging the tests in a diff. Check each changed test against the junk patterns and the retention bar, and report each hit with the test, the pattern and the fix.
-- **Audit.** The user asks to audit, prune or sweep existing tests. Follow [audit](references/audit.md).
+- **Audit.** The user asks to audit, prune or sweep existing tests. Follow [audit](references/audit.md). Its bulk marking runs on the `bulk-classify` job.
 
 When the repo carries its own `test-audit` skill, such as `.agents/skills/test-audit/SKILL.md` in `openclaw/openclaw`, read it and follow it in place of this file. A test-writing guide that the repo's `AGENTS.md` or `CLAUDE.md` names adds to these rules and wins where they disagree.
 
