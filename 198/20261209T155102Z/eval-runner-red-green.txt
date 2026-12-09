@@ -1,0 +1,5 @@
+red (risk 3): expected: 'gpt-6.2-sol' actual: 'gpt-6.1-sol'
+
+ok 1 - Codex is the default, with isolated homes, linked sign-in, configured model and a structured grade
+# pass 1
+# fail 0

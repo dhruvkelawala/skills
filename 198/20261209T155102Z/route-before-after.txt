@@ -1,0 +1,16 @@
+# route.mjs before (base faeae3a)
+
+$gitrev-parseHEADfaeae3adb5e3e192dcf578e8a23ac0aeb6e93efa
+$nodeskills/t3-orchestration/route.mjssol{"alias":"sol","delegate_task":{"target":{"providerInstanceId":"codex-cliproxyapi","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"xhigh"}]}},"t3_thread_launch":{"modelSelection":{"instanceId":"codex-cliproxyapi","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"xhigh"}]}},"verify":{"search":"gpt-6.2-sol","providerInstanceId":"codex-cliproxyapi"}}
+
+# route.mjs after
+$ git rev-parse HEAD
+f5d73a9ef0ea5deff52d3748a4b59e88c2da1742
+$ node skills/t3-orchestration/route.mjs sol
+{"alias":"sol","target":{"providerInstanceId":"codex-cliproxyapi","model":"gpt-6.1-sol","options":[{"id":"reasoningEffort","value":"high"}]}}
+$ node skills/t3-orchestration/route.mjs sol62
+{"alias":"sol62","target":{"providerInstanceId":"codex-cliproxyapi","model":"gpt-6.2-sol","options":[{"id":"reasoningEffort","value":"high"}]}}
+$ node skills/t3-orchestration/route.mjs opus
+{"alias":"opus","target":{"providerInstanceId":"claude-cliproxyapi","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}}
+$ node skills/t3-orchestration/route.mjs neon
+{"alias":"neon","target":{"providerInstanceId":"antigravity","model":"gemini-4-neon","options":[{"id":"thought_level","value":"high"}]}}

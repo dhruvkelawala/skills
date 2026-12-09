@@ -1,0 +1,13 @@
+$ git rev-parse HEAD
+6914c6bb71067064d7e0cf694534f01c788e40ad
+$ node --test --test-concurrency=4 $(find . -name '*.test.mjs' -not -path '*/node_modules/*' | sort)
+ℹ repeat CLI hook with 2000 acknowledgements and one new request: 293 ms
+ℹ tests 451
+ℹ suites 4
+ℹ pass 451
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 63838.591541
+exit 0
