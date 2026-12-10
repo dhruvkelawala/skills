@@ -20,7 +20,7 @@ It runs on the `distill` job in the models file, `models.json` in the real direc
 
 ## Inputs
 
-- **Base and head**: the commit the change starts from and its last commit. For a PR, its base and head; for a perf loop, the loop's start commit and last kept commit.
+- **Base and head**: the commit the change starts from and its last commit. For a PR or branch, base is `git merge-base <target branch> <head>`, never the target's tip, which has moved on; for a perf loop, the loop's start commit and last kept commit.
 - **Gate**: the checks every slice must pass. The caller names them; otherwise use the repo's own checks as [verify](../verify/SKILL.md) finds them.
 - **Measurement**, for a perf win: the measuring command with its before and after numbers. Run a command listed in the hang guard table in [perf](../perf/SKILL.md) under its timeout there.
 
