@@ -33,7 +33,7 @@
       "ifUnavailable": "thread"
     },
     "distill": {
-      "for": "rewriting a big or sensitive perf-loop win into small mergeable PRs, automatically after the win, and an arena candidate seat",
+      "for": "the distill skill, which rewrites a big or sensitive change as small mergeable branches and starts automatically after a big perf-loop win, and an arena candidate seat",
       "use": { "driver": "claudeAgent", "model": "claude-fable-5-2", "effort": "high" },
       "ifUnavailable": "thread"
     },
