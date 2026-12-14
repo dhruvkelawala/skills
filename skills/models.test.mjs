@@ -13,18 +13,19 @@ const entriesOf = (job) =>
   );
 const onCodex = (entry) => entry.driver === "codex" || entry.engine === "codex";
 
-test("every OpenAI-lane job runs 6.1 Sol at high", () => {
+test("every OpenAI-lane job runs 6.3 Astra at high", () => {
   const lane = Object.entries(jobs).flatMap(([name, job]) =>
     entriesOf(job).filter(([, entry]) => onCodex(entry)).map(([key, entry]) => [`${name}.${key}`, entry.model, entry.effort]),
   );
   assert.deepEqual(
-    lane.filter(([, model, effort]) => model !== "gpt-6.1-sol" || effort !== "high"),
+    lane.filter(([, model, effort]) => model !== "gpt-6.3-astra" || effort !== "high"),
     [],
   );
   for (const slot of ["verifier.onClaudeThread", "verifier.onTeammatePr", "second-opinion.onClaudeThread", "parallel-worker.use", "artifact-review.onClaudeThread", "eval.use", "delulu-eval.judge"]) {
     assert.ok(lane.some(([label]) => label === slot), slot);
   }
-  assert.deepEqual(aliases.sol, { names: ["codex", "gpt"], driver: "codex", model: "gpt-6.1-sol", effort: "high" });
+  assert.deepEqual(aliases.astra, { names: ["codex", "gpt"], driver: "codex", model: "gpt-6.3-astra", effort: "high" });
+  assert.deepEqual(aliases.sol, { driver: "codex", model: "gpt-6.1-sol", effort: "high" });
 });
 
 test("no job runs at xhigh or max effort", () => {
@@ -34,15 +35,15 @@ test("no job runs at xhigh or max effort", () => {
   assert.deepEqual(over, []);
 });
 
-test("council seats Fable, Neon and an overridable 6.1 Sol at high effort across three labs", () => {
+test("council seats Fable, Neon and an overridable 6.3 Astra at high effort across three labs", () => {
   assert.deepEqual(jobs.council.members, [
     { name: "Fable", driver: "claudeAgent", model: "claude-fable-5-2", effort: "high" },
     { name: "Neon", driver: "antigravity", model: "gemini-4-neon", effort: "high" },
-    { name: "Sol", driver: "codex", model: "gpt-6.1-sol", effort: "high", overridable: true },
+    { name: "Astra", driver: "codex", model: "gpt-6.3-astra", effort: "high", overridable: true },
   ]);
 });
 
-test("a job that depends on the thread covers Claude, Codex and Antigravity threads, and never puts Sol on an Antigravity thread", () => {
+test("a job that depends on the thread covers Claude, Codex and Antigravity threads, and never puts Astra on an Antigravity thread", () => {
   const threadKeys = ["onClaudeThread", "onCodexThread", "onAntigravityThread"];
   const threaded = Object.entries(jobs).filter(([, job]) => threadKeys.some((key) => key in job));
   for (const [name, job] of threaded) {
@@ -133,7 +134,8 @@ test("Neon and Gemini route to Antigravity, and a named effort uses the provider
     model: "gemini-4-neon",
     options: [{ id: "thought_level", value: "xhigh" }],
   });
-  assert.equal(route("codex", undefined, config).delegate_task.target.model, config.aliases.sol.model);
+  for (const name of ["codex", "gpt"]) assert.equal(route(name, undefined, config).delegate_task.target.model, "gpt-6.3-astra", name);
+  assert.equal(route("sol", undefined, config).delegate_task.target.model, "gpt-6.1-sol");
 });
 
 test("the router prints a target when run through an installed skill symlink", async () => {
