@@ -31,6 +31,35 @@
       "source": "https://ai-gateway.vercel.sh/v1/models (typesafe-ai/jev-1.14.0)"
     },
     {
+      "id": "jev-1.16",
+      "adapter": "systemone",
+      "url": "https://api.typesafe.ai/v1/systemone",
+      "model": "jev-1.16.0",
+      "auth": {
+        "env": "TYPESAFE_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.021,
+      "source": "https://docs.typesafe.ai/models (checked 2026-12-17)",
+      "note": "Direct to TypeSafe. $0.021 is the launch price until 31 December 2026; $0.042 after."
+    },
+    {
+      "id": "gw-jev-1.16",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "typesafe-ai/jev-1.16.0",
+      "provider": "typesafe-ai",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.021,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (typesafe-ai/jev-1.16.0, checked 2026-12-17)"
+    },
+    {
       "id": "gw-mammoth-1",
       "adapter": "gateway",
       "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",

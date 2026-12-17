@@ -36,7 +36,7 @@ Code owns whatever must be exact or must never be loosened: permissions and trus
 
 ## 3. Pick the model
 
-Held-out accuracy from [the bakeoff](bakeoff/report.md) (7 December 2026), on cases no model or wording was tuned on. Routing picks one of all 77 banking topics for a real customer message; grounding asks whether a person's own words support saving a value; document match asks whether a document establishes, contradicts or leaves open an applicant's answer.
+Held-out accuracy from [the bakeoff](bakeoff/report.md) (7 December 2026, Jev 1.16 added 17 December), on cases no model or wording was tuned on. Routing picks one of all 77 banking topics for a real customer message; grounding asks whether a person's own words support saving a value; document match asks whether a document establishes, contradicts or leaves open an applicant's answer.
 
 | Model (Gateway id) | Routing | Grounding | Document match | Typical latency | Per 1,000 calls |
 | --- | --: | --: | --: | --: | --: |
@@ -46,17 +46,17 @@ Held-out accuracy from [the bakeoff](bakeoff/report.md) (7 December 2026), on ca
 | `perplexity/pplx-decider-v1.3` | 91.9% | 91.5% | 82.2% | 300 ms | under $0.02 |
 | `baseten/joey-1` | 91.6% | 75.0% | 64.9% | 210 ms | about $0.01 |
 | `google/gemini-decision-1` | 78.9% | 94.8% | 80.5% | 245 ms | $0.03–0.09 |
-| `typesafe-ai/jev-1.14.0` (direct) | 79.9% | 89.6% | 80.5% | 140 ms | $0.02–0.06 |
+| `typesafe-ai/jev-1.16.0` (direct) | 80.8% | 93.4% | 81.0% | 150 ms | $0.01–0.03 until 31 Dec 2026, then $0.02–0.06 |
 
 Pick the first that fits:
 
 1. **No network call allowed**, or the data must stay on the machine: self-host an open-weights model such as Kev or mammoth-1's weights, then spike it.
 2. **Images, audio, video or PDFs** in the state: `google/gemini-decision-1`.
-3. **Latency matters more than accuracy**, such as a per-keystroke check: Jev direct (`https://api.typesafe.ai/v1/systemone`), about 140 ms. See `building-with-typesafe-jev`.
+3. **Latency matters more than accuracy**, such as a per-keystroke check: Jev 1.16 direct (`https://api.typesafe.ai/v1/systemone`), about 150 ms. Send `jev-1.16.0`, not `jev-latest`, which still points to 1.14. See `building-with-typesafe-jev`.
 4. **High-volume routing among many labels, cost first**: `baseten/joey-1` or `baseten/groundhog-1`. Not for yes/no judgments, where joey drops to 75%.
 5. **Anything else**: `baseten/mammoth-1`. Best or tied-best on every task, and its probabilities are the best calibrated, so its confidence bands can be trusted.
 
-A Jev-first cascade that sends unsure cases to Mammoth reached Mammoth's accuracy only by sending on a third of cases; call Mammoth alone. When this table is more than 60 days old or a new model is named, rerun the bakeoff ([runner](bakeoff/README.md)) before relying on the ranking.
+A Jev-first cascade, where cases Jev 1.16 answers below 0.95 go to Mammoth, matched Mammoth on the two yes/no tasks while sending a quarter of cases on, and on routing still sent 40%. It cuts median latency but saves little money at Jev's standard price, so call Mammoth alone unless median latency matters. When this table is more than 60 days old or a new model is named, rerun the bakeoff ([runner](bakeoff/README.md)) before relying on the ranking.
 
 ## 4. Write the question
 
