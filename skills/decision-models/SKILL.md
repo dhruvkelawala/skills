@@ -36,27 +36,27 @@ Code owns whatever must be exact or must never be loosened: permissions and trus
 
 ## 3. Pick the model
 
-Held-out accuracy from [the bakeoff](bakeoff/report.md) (7 December 2026, Jev 1.16 added 17 December), on cases no model or wording was tuned on. Routing picks one of all 77 banking topics for a real customer message; grounding asks whether a person's own words support saving a value; document match asks whether a document establishes, contradicts or leaves open an applicant's answer.
+Held-out accuracy from [the bakeoff](bakeoff/report.md) (17 December 2026), on cases no model or wording was tuned on. Routing picks one of all 77 banking topics for a real customer message; grounding asks whether a person's own words support saving a value; document match asks whether a document establishes, contradicts or leaves open an applicant's answer.
 
 | Model (Gateway id) | Routing | Grounding | Document match | Typical latency | Per 1,000 calls |
 | --- | --: | --: | --: | --: | --: |
-| `baseten/mammoth-1` | 95.5% | 95.8% | 81.6% | 230 ms | $0.03–0.09 |
-| `baseten/groundhog-1` | 93.5% | 92.5% | 82.8% | 205 ms | $0.01–0.04 |
-| `baseten/bison-1` | 92.2% | 91.5% | 83.3% | 225 ms | $0.03–0.11 |
-| `perplexity/pplx-decider-v1.3` | 91.9% | 91.5% | 82.2% | 300 ms | under $0.02 |
-| `baseten/joey-1` | 91.6% | 75.0% | 64.9% | 210 ms | about $0.01 |
-| `google/gemini-decision-1` | 78.9% | 94.8% | 80.5% | 245 ms | $0.03–0.09 |
-| `typesafe-ai/jev-1.16.0` (direct) | 80.8% | 93.4% | 81.0% | 150 ms | $0.01–0.03 until 31 Dec 2026, then $0.02–0.06 |
+| `baseten/mammoth-1` | 95.5% | 95.8% | 81.6% | 250 ms | $0.03–0.11 |
+| `baseten/groundhog-1` | 92.9% | 93.9% | 82.8% | 225 ms | $0.01–0.04 |
+| `baseten/bison-1` | 92.2% | 91.0% | 83.3% | 245 ms | $0.03–0.13 |
+| `perplexity/pplx-decider-v1.3` | 91.9% | 91.5% | 82.2% | 240 ms | under $0.02 |
+| `baseten/joey-1` | 91.6% | 75.0% | 64.9% | 220 ms | under $0.02 |
+| `google/gemini-decision-2` | 81.5% | 92.0% | 82.8% | 170 ms | $0.02–0.12 |
+| `typesafe-ai/jev-1.16.0` (direct) | 80.5% | 93.4% | 81.0% | 145 ms | $0.01–0.04 until 31 Dec 2026, then $0.02–0.07 |
 
 Pick the first that fits:
 
-1. **No network call allowed**, or the data must stay on the machine: self-host an open-weights model such as Kev or mammoth-1's weights, then spike it.
-2. **Images, audio, video or PDFs** in the state: `google/gemini-decision-1`.
-3. **Latency matters more than accuracy**, such as a per-keystroke check: Jev 1.16 direct (`https://api.typesafe.ai/v1/systemone`), about 150 ms. Send `jev-1.16.0`, not `jev-latest`, which still points to 1.14. See `building-with-typesafe-jev`.
+1. **No network call allowed**, or the data must stay on the machine: self-host an open-weights model such as Kev or mammoth-1's weights, then spike it. If the data only has to stay in the EU, Decision Models serves mammoth-1 there as `s1-pro-5` (same answers in the bakeoff, about 195 ms), within 64 options and 8,192 input tokens per question.
+2. **Images, audio, video or PDFs** in the state: `google/gemini-decision-2`.
+3. **Latency matters more than accuracy**, such as a per-keystroke check: Jev 1.16 direct (`https://api.typesafe.ai/v1/systemone`), about 145 ms. Send `jev-1.16.0`, not `jev-latest`, which still points to 1.14. See `building-with-typesafe-jev`.
 4. **High-volume routing among many labels, cost first**: `baseten/joey-1` or `baseten/groundhog-1`. Not for yes/no judgments, where joey drops to 75%.
-5. **Anything else**: `baseten/mammoth-1`. Best or tied-best on every task, and its probabilities are the best calibrated, so its confidence bands can be trusted.
+5. **Anything else**: `baseten/mammoth-1`. Best or within the noise of the best on every task, and its probabilities are well calibrated, so its confidence bands can be trusted.
 
-A Jev-first cascade, where cases Jev 1.16 answers below 0.95 go to Mammoth, matched Mammoth on the two yes/no tasks while sending a quarter of cases on, and on routing still sent 40%. It cuts median latency but saves little money at Jev's standard price, so call Mammoth alone unless median latency matters. When this table is more than 60 days old or a new model is named, rerun the bakeoff ([runner](bakeoff/README.md)) before relying on the ranking.
+A Jev-first cascade, where cases Jev 1.16 answers below 0.95 go to Mammoth, matched Mammoth on the two yes/no tasks while sending a quarter of cases on, and on routing still sent 39%. It cuts median latency but saves little money at Jev's standard price, so call Mammoth alone unless median latency matters. When this table is more than 60 days old or a new model is named, rerun the bakeoff ([runner](bakeoff/README.md)) before relying on the ranking.
 
 ## 4. Write the question
 

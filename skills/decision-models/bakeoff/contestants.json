@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-07",
+  "checked": "2026-12-17",
   "contestants": [
     {
       "id": "jev-1.14",
@@ -225,6 +225,75 @@
       "source": "https://ai-gateway.vercel.sh/v1/models (parallel/parallel-decisions-fast)"
     },
     {
+      "id": "gw-gemini-decision-2",
+      "adapter": "gateway",
+      "url": "https://ai-gateway.vercel.sh/v4/ai/decision-model",
+      "model": "google/gemini-decision-2",
+      "provider": "google",
+      "auth": {
+        "env": "AI_GATEWAY_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.1,
+      "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
+      "source": "https://ai-gateway.vercel.sh/v1/models (google/gemini-decision-2, checked 2026-12-17)"
+    },
+    {
+      "id": "reax-1.5",
+      "adapter": "systemone",
+      "url": "https://api.decisionmodels.io/v1/systemone",
+      "model": "reax-1.5",
+      "headers": {
+        "S1-Region": "eu"
+      },
+      "auth": {
+        "env": "DECISIONMODELS_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.041,
+      "note": "Decision Models, EU tier. Needs the account to accept their Terms 1.7.0.",
+      "source": "https://decisionmodels.io/models (checked 2026-12-17)",
+      "maxConcurrency": 2
+    },
+    {
+      "id": "dm-s1-pro-5",
+      "adapter": "systemone",
+      "url": "https://api.decisionmodels.io/v1/systemone",
+      "model": "s1-pro-5",
+      "headers": {
+        "S1-Region": "eu"
+      },
+      "auth": {
+        "env": "DECISIONMODELS_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.103,
+      "note": "Decision Models, EU tier: mammoth-1 weights in FP8, pinned. At most 64 options per question, so 77-topic routing is unsupported and counts as wrong.",
+      "source": "https://decisionmodels.io/models (checked 2026-12-17)",
+      "maxConcurrency": 2
+    },
+    {
+      "id": "dm-s1-fast-2",
+      "adapter": "systemone",
+      "url": "https://api.decisionmodels.io/v1/systemone",
+      "model": "s1-fast-2",
+      "headers": {
+        "S1-Region": "eu"
+      },
+      "auth": {
+        "env": "DECISIONMODELS_API_KEY",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "pricePerMillionInput": 0.034,
+      "note": "Decision Models, EU tier: Blink v0.3 26B-A4B, pinned. At most 16 options per question, so both routing tasks are unsupported and count as wrong.",
+      "source": "https://decisionmodels.io/models (checked 2026-12-17)",
+      "maxConcurrency": 2
+    },
+    {
       "id": "clef",
       "adapter": "systemone",
       "url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/cloudflare/clef",
@@ -249,24 +318,6 @@
       },
       "pricePerMillionInput": 0.038,
       "source": "https://developers.cloudflare.com/ai/models/@cf/cloudflare/clef-flash/"
-    },
-    {
-      "id": "reax-1.4",
-      "adapter": "systemone",
-      "url": "https://api.decisionmodels.io/v1/systemone",
-      "model": "reax-1.4",
-      "headers": {
-        "S1-Region": "eu"
-      },
-      "auth": {
-        "env": "DECISIONMODELS_API_KEY",
-        "header": "Authorization",
-        "prefix": "Bearer "
-      },
-      "pricePerMillionInput": 0,
-      "note": "Free hosted preview with no availability commitment. Serves one request at a time per key, and takes at most 64 options per question, so 77-intent routing is unsupported and counts as wrong.",
-      "source": "https://decisionmodels.io/models/reax-1.4",
-      "maxConcurrency": 1
     },
     {
       "id": "kev-27b",
