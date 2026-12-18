@@ -83,7 +83,7 @@ export function diff(cat, config, { errors = [] } = {}) {
       out.terms.push({ key: e.key, needs: e.terms, accepted: watch.acceptedTerms[e.source] });
     }
     if (!c) continue;
-    if (e.price != null && c.pricePerMillionInput != null && e.price !== round(c.pricePerMillionInput)) {
+    if (e.price != null && e.price !== round(c.pricePerMillionInput)) {
       out.priceChanged.push({ key: e.key, id: c.id, was: c.pricePerMillionInput, now: e.price });
     }
     if (e.retiring) out.retiring.push({ key: e.key, id: c.id, reason: `retiring ${e.retiring}` });

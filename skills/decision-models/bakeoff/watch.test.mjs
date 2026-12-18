@@ -65,6 +65,13 @@ test('a price that moved away from contestants.json is reported, a rounding diff
   assert.deepEqual(out.priceChanged.map((e) => [e.key, e.was, e.now]), [['decisionmodels:reax-1.5', 0.041, 0.05]]);
 });
 
+test('a contestant priced per request that gains a per-token price is reported', () => {
+  const config = structuredClone(contestants);
+  config.contestants[0].pricePerMillionInput = null;
+  const out = diff(catalogues(), config);
+  assert.deepEqual(out.priceChanged.map((e) => [e.key, e.was, e.now]), [['gateway:baseten/mammoth-1', null, 0.1]]);
+});
+
 test('an alias that points somewhere new is reported', () => {
   const c = catalogues();
   c.typesafe[0].release_date = '2026-12-16T09:00:00+00:00';
