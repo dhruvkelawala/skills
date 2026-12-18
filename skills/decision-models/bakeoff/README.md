@@ -51,3 +51,31 @@ Per task, wording and contestant:
 - Labels are written before any call. Held-out is run once, at the end, after the wordings and contestants are fixed.
 - Prices and endpoints in `contestants.json` carry the date they were checked and a source link. Re-check them before a run that will set the skill's table.
 - OpenAI's predicate takes no yes/no criteria, so they join its instructions. The report notes it.
+
+## Weekly watch
+
+[watch.mjs](watch.mjs) compares the decision-model catalogues with `contestants.json` and prints JSON. It reads Vercel AI Gateway's model list and its no-training routes, TypeSafe's and Decision Models' model lists, and Workers AI's models under `watch.cloudflarePrefixes`. It calls no model and costs nothing. A source it cannot read, or whose key is missing, goes in `errors`, and its models are never reported as gone.
+
+```sh
+node skills/decision-models/bakeoff/watch.mjs    # needs the keys above in the environment
+node --test skills/decision-models/bakeoff/watch.test.mjs
+```
+
+The `watch` block in `contestants.json` is the baseline: the providers approved for private cases, the terms version accepted, a fingerprint per alias, and each listed model the bakeoff leaves out, with the reason. A model in neither `contestants` nor `watch.skipped` is new.
+
+A scheduled agent runs the check every week and acts on each group:
+
+| Group | Meaning | Action |
+| --- | --- | --- |
+| `newModel` | New model with a no-training route through an approved provider | Add it to `contestants`, then run held-out on every task with same-day runs of `gw-mammoth-1` and the latency pick as controls. Sign-test it against Mammoth, update the report, and update the skill's table if the picks change. |
+| `aliasMoved` | An alias now points to other weights | Bakeoff the version it points to, as for `newModel`, unless that version is already in the bakeoff. Then update the alias's fingerprint, and the skill if it names the alias. |
+| `priceChanged` | A contestant's list price moved | Update its price, the report and the skill. No rerun. |
+| `retiring`, `terms` | A contestant is being retired or gone, or now needs newer terms | Tell the user. Change nothing until they act, since terms are theirs to accept. |
+| `newProvider` | New model whose only no-training routes are through unapproved providers | Run the public BANKING77 tasks only, then ask the user whether to approve the provider for private cases. |
+| `noSafeRoute` | New model with no no-training route | Add it to `watch.skipped` and to the report's "Not run" list. |
+
+Rules for the weekly run:
+
+- Spend at most $10. Before any paid run, check the cost with `--dry-run` and stop and ask if it is higher.
+- A quiet week is one line naming the sources checked. Report every error.
+- All changes from one week go in one PR, and it merges only when the user says so. If last week's PR is still open, say so, and diff against `main` as it stands. Never open a second bakeoff PR on top of it.
