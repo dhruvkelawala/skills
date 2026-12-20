@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmod, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { readT3 } from '../threads/t3.mjs';
 import { join } from 'node:path';
 import { backfill, pass } from '../threads/capture.mjs';
 import { recount } from '../threads/recount.mjs';
@@ -466,4 +468,40 @@ test('a retried batch never lands after a newer version of the same request', as
     const sent = f.spans.filter((span) => span.spanId === observationId('generation', 'claude', 'msg-streamed'));
     assert.equal(JSON.parse(sent.at(-1).attributes['langfuse.observation.usage_details']).output, 319, 'Langfuse keeps the version it received last, so that must be the newest');
   } finally { await f.close(); }
+});
+
+test('launch metadata skips non-array and non-object values and falls back from null structured threads', async t => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const db = new DatabaseSync(f.database);
+  const insert = db.prepare('INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, ?, ?)');
+  const outputs = [
+    { threads: 'unsupported' }, { threads: { child: { threadId: 'ignore' } } },
+    { structuredContent: { threads: null }, threads: [null, 'id', 42, { threadId: 'fallback' }] },
+    { structuredContent: { threads: [false, { threadId: 'structured' }] } },
+  ];
+  for (const [index, output] of outputs.entries()) {
+    insert.run(String(index), 'parent', 'dynamic_tool', JSON.stringify({ toolName: 'create_threads', output }), new Date().toISOString());
+  }
+  db.close();
+  assert.deepEqual(Object.fromEntries(readT3(f.database).launchers), { fallback: 'parent', structured: 'parent' });
+});
+
+test('flush --retry-all recovers exhausted batches in order on a regular OTLP endpoint', async t => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const config = f.config({ maxAttempts: 1 });
+  const path = join(f.home, 'threads.json');
+  await writeFile(path, JSON.stringify(config), { mode: 0o600 });
+  const env = { T3_THREADS_CONFIG: path };
+  const source = '.claude-test/projects/-w/' + CLAUDE_SESSION + '.jsonl';
+  f.reject = true;
+  await f.write(source, [claude.request('2026-11-19T10:00:01Z', 'stream', { output_tokens: 35 })]);
+  assert.equal((await pass(config, { home: f.home })).exhausted, 1);
+  f.reject = false;
+  await f.append(source, [claude.request('2026-11-19T10:00:02Z', 'stream', { output_tokens: 319 })]);
+  assert.equal((await pass(config, { home: f.home })).pending, 1);
+  assert.equal((await main(['flush'], env)).delivered, 0);
+  assert.equal((await main(['flush', '--retry-all'], env)).delivered, 2);
+  assert.deepEqual(f.spans.map(s => JSON.parse(s.attributes['langfuse.observation.usage_details']).output), [35, 319]);
 });

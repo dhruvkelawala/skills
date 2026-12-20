@@ -39,7 +39,7 @@ export class Outbox {
   // Posts batches oldest first until the deadline, and stops at the first one that waits or fails: Langfuse keeps the
   // version of a span it receives last, so a newer batch must never land before an older one still to be retried.
   // A batch leaves the outbox only when the backend accepts every span.
-  async deliver(deadline = Date.now() + this.c.timeoutMs) {
+  async deliver(deadline = Date.now() + this.c.timeoutMs, retryAll = false) {
     const c = this.c;
     const endpoint = new URL('/api/public/otel/v1/traces', c.endpoint);
     if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname))) return 0;
@@ -49,13 +49,13 @@ export class Outbox {
       if (Date.now() >= deadline) break;
       const path = join(c.directory, name);
       const batch = JSON.parse(await readFile(path, 'utf8'));
-      if (batch.exhausted) continue;
-      if (batch.next > Date.now()) break;
+      if (!retryAll && batch.exhausted) break;
+      if (!retryAll && batch.next > Date.now()) break;
       let ok = false;
       try {
         const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Basic ' + Buffer.from(c.publicKey + ':' + c.secretKey).toString('base64') }, body: JSON.stringify(otlp(batch.spans)), redirect: 'error', signal: AbortSignal.timeout(Math.max(1, Math.min(c.timeoutMs, deadline - Date.now()))) });
-        const receipt = await response.json().catch(() => ({}));
-        ok = response.ok && !(Number(receipt.partialSuccess?.rejectedSpans) > 0) && !receipt.error;
+        const receipt = await response.json();
+        ok = response.ok && receipt && typeof receipt === 'object' && !Array.isArray(receipt) && !(Number(receipt.partialSuccess?.rejectedSpans) > 0) && !receipt.error;
       } catch {}
       if (ok) { await unlink(path); delivered += batch.spans.length; continue; }
       const attempts = batch.attempts + 1;
@@ -76,9 +76,9 @@ export class Outbox {
 }
 
 // The pilot's lock fills in the pilot's own defaults, so each outbox is built from the caller's configuration.
-export const flush = (config) => locked(config, async () => {
+export const flush = (config, { retryAll = false } = {}) => locked(config, async () => {
   const outbox = new Outbox(config);
-  const delivered = await outbox.deliver(Date.now() + 60000);
+  const delivered = await outbox.deliver(Date.now() + 60000, retryAll);
   return { status: 'flushed', delivered, ...(await outbox.counts()) };
 });
 

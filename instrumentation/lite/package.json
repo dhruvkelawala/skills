@@ -1,0 +1,6 @@
+{
+  "name": "skill-telemetry-lite",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "dependencies": { "langfuse-lite": "0.1.2" }
+}

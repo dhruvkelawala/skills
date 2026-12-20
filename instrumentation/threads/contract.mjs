@@ -14,7 +14,7 @@ const one = (choices) => (value) => choices.includes(value) ? value : null;
 
 // Session and trace metadata: what T3 knows about the thread, and which turn the trace is.
 export const SESSION_FIELDS = {
-  session: id, t3: flag, runtime: one(['claude', 'codex']), nativeSession: id,
+  session: id, t3: flag, runtime: one(['claude', 'codex', 'antigravity']), nativeSession: id,
   title: text(300), project: text(300), projectId: id, branch: text(300), worktree: text(1000),
   providerInstance: id, interactionMode: id, runtimeMode: id, createdBy: id, creationSource: id,
   lineageParent: id, lineageRoot: id, lineageRelationship: id, launcher: id, workflow: id,

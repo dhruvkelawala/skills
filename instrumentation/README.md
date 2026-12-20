@@ -1,6 +1,6 @@
 # Controlled Langfuse skill pilot
 
-This opt-in integration exports workflow markers and runtime usage to Langfuse OSS. It adds no model calls, grades or execution limits. The pilot is incomplete until direct live T3 capture and interruption/resumption evidence pass for both providers. See [the rollout report](pilot/report.md) for the current gates.
+This opt-in integration exports workflow markers and runtime usage to Langfuse. For local capture, use the [single-process Lite backend and cutover guide](lite/README.md). It adds no model calls, grades or execution limits. The pilot is incomplete until direct live T3 capture and interruption/resumption evidence pass for both providers. See [the rollout report](pilot/report.md) for the current gates.
 
 ## Setup
 
@@ -36,7 +36,7 @@ Use Node 22 or later. Collection is disabled unless `SKILL_OBSERVABILITY_CONFIG`
 
 Use the runtime's actual provider/model/effort when exposed. Null remains unknown. Bind `context.session` to the exact intended runtime session before enabling hook capture. Unbound or different sessions return unavailable before reading a transcript; other tasks in the project cannot inherit this invocation's identity. Use a separate configuration for each invocation and child, with distinct workflow/attempt/invocation values as appropriate. A launcher that cannot expose or bind the session is a live-capture blocker; workflow markers remain usable. `since` bounds export to this opt-in, although cumulative accounting may read earlier counters to establish a baseline. The hook reads only the exact supplied session file, with a 64 MiB limit. It recognizes the pinned Codex cumulative `token_count` and Claude assistant usage records; it does not parse conversational content or search historical sessions. Unsupported records, counter resets, unobserved API failures and missing children are coverage gaps. Treat the observed request count as a subtotal of provider billing.
 
-Start an isolated Langfuse deployment using the [trial commands](pilot/README.md), or supply your own OSS endpoint. In a new project hook process, the command below writes only a project-local hook file. It refuses an existing file rather than changing someone else's hooks:
+Use [Lite](lite/README.md) for local tracing and scores. The [historical trial](pilot/README.md) used full Langfuse OSS for monitors and metrics. In a new project hook process, the command below writes only a project-local hook file. It refuses an existing file rather than changing someone else's hooks:
 
 ```sh
 node instrumentation/pilot/setup.mjs create claude <project-directory> <private-config.json>
@@ -82,9 +82,9 @@ node --input-type=module -e 'import {readFileSync} from "node:fs"; import {summa
 
 ## General thread capture
 
-`threads/` sends every Claude and Codex session on the machine, joined to T3's thread data, to a Langfuse project of its own under the schema `t3-thread/v1`. The pilot above keeps its project, traces and queries. Join the two by the issue-to-pr `workflow` field on thread traces.
+`threads/` sends Claude, Codex and Antigravity sessions, joined to T3's thread data, to Langfuse under the schema `t3-thread/v1`. Full Langfuse uses separate projects. Lite has one project and the read adapter selects only the thread scope. Join the two by the issue-to-pr `workflow` field on thread traces.
 
-In Langfuse a session is one T3 thread, or `claude:<id>` / `codex:<id>` with `t3: false` for a session T3 doesn't know. A trace is one T3 run, or one user prompt for sessions outside T3. Each provider request is a generation, each tool call a span, and each compaction, provider handoff or API error an event. A native subagent's requests sit under the span that started it, in its parent's session.
+In Langfuse a session is one T3 thread, or `claude:<id>` / `codex:<id>` / `antigravity:<id>` with `t3: false` for a session T3 doesn't know. A trace is one T3 run, or one user prompt for sessions outside T3. Each provider request is a generation, each tool call a span, and each compaction, provider handoff or API error an event. A native subagent's requests sit under the span that started it, in its parent's session.
 
 Configure it with a private mode-0600 file named by `T3_THREADS_CONFIG`, separate from the pilot's:
 
@@ -107,11 +107,14 @@ T3_THREADS_CONFIG=<private-config.json> node instrumentation/threads/cli.mjs rec
 T3_THREADS_CONFIG=<private-config.json> node instrumentation/threads/cli.mjs report <from> <to>
 T3_THREADS_CONFIG=<private-config.json> node instrumentation/threads/cli.mjs models
 T3_THREADS_CONFIG=<private-config.json> node instrumentation/threads/cli.mjs status
+T3_THREADS_CONFIG=<private-config.json> node instrumentation/threads/cli.mjs flush
 ```
 
-A pass reads the transcripts under every `~/.claude*/projects`, `~/.codex*/sessions` and `~/.codex*/archived_sessions` folder changed since `since`, and T3's database read-only. Each transcript has a cursor, the byte offset of its last complete line plus the adapter state later lines need, so a pass reads only what was appended. A pass stops opening transcripts after `budgetMs` (default 4 minutes) and leaves the rest, counted as `deferred`, for the next. It reports `pending`, `exhausted` and `unavailable` as the pilot does, plus `copied` for requests skipped because an earlier session owns them. `backfill` is one pass from a date with no time budget. It posts batches as it reads, so the outbox stays small. Rows older than `retentionDays` (default 45) are never sent.
+A pass reads the transcripts under every `~/.claude*/projects`, `~/.codex*/sessions` and `~/.codex*/archived_sessions` folder changed since `since`, and T3's database read-only. Each JSONL transcript has a cursor, the byte offset of its last complete line plus the adapter state later lines need, so a pass reads only what was appended. A pass stops opening transcripts after `budgetMs` (default 4 minutes) and leaves the rest, counted as `deferred`, for the next. It reports `pending`, `exhausted` and `unavailable` as the pilot does, plus `copied` for requests skipped because an earlier session owns them. `backfill` is one pass from a date with no time budget. It posts batches as it reads, so the outbox stays small. Rows older than `retentionDays` (default 45) are never sent.
 
-A request's identity is its provider request ID, never the session, so a resumed session or forked subagent that copies earlier history sends nothing twice: the transcript created first owns the request. Delivery writes up to `batchSpans` (default 500) spans per atomic, fsynced batch file and posts each batch as one OTLP request. It retries with the pilot's backoff and marks a batch exhausted after eight failures. `recount` counts tokens per session from the same transcripts with separate code, to check a backfill. `models` adds the Fable 5.2 price, which Langfuse 4.72 lacks.
+Antigravity capture reads only the indexed step metadata from `conversations/<uuid>.db` under `~/.gemini/{antigravity-acp,antigravity-cli,antigravity}` and each `providers/antigravity/*/antigravity-acp` profile beside the T3 database. The filename is the native session ID. The adapter reads protobuf timestamps, execution ID, tool name and ID, and model usage. It skips payloads, tool arguments and error data. A changed DB or WAL triggers a rescan because steps finish in place. Per-observation hashes suppress unchanged rows. Outside T3 the execution ID groups a turn. Coverage is generations with request IDs and completed tool calls. Unknown model codes have no model label. Compactions and API errors are not inferred for this provider. Recount shares its wire decoder and sums the raw counters separately, including cache reads and excluding already counted reasoning.
+
+A request's identity is its provider request ID, never the session, so a resumed session or forked subagent that copies earlier history sends nothing twice: the transcript created first owns the request. Delivery writes up to `batchSpans` (default 500) spans per atomic, fsynced batch file and posts each batch as one OTLP request. It retries with the pilot's backoff and marks a batch exhausted after eight failures. An exhausted batch holds later writes in order, preventing an older update from overwriting a newer one. After resolving the failure, use `node instrumentation/threads/cli.mjs flush --retry-all` with the same thread config to retry delayed and exhausted batches on any configured backend. Verify pending and exhausted counts reach zero. A rejected batch stays queued. `recount` counts tokens per session from the same transcripts with separate code, to check a backfill. On full Langfuse, `models` adds the Fable 5.2 price. With `liteDatabase` set, it reports built-in pricing coverage.
 
 The thread capture sends these fields and drops any other:
 
