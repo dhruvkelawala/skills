@@ -1,6 +1,6 @@
 ---
 name: modernize
-description: Use for /modernize, or when the user asks to rebase, update or revive an old PR, or whether a stale PR should still land. Judges the PR against what its base has become, says MODERNIZE, REWORK or CLOSE with the evidence, and rebases and pushes only a MODERNIZE.
+description: Use for /modernize, or to rebase, update or revive an old PR, or judge whether a stale PR should still land. Says MODERNIZE, REWORK or CLOSE.
 ---
 
 # Modernize

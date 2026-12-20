@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: Use when the user invokes /cleanup or /worktree-cleanup, says the disk is low or full, asks to clean up or free space on the machine, or asks to reclaim space from Git worktrees, iOS simulators, build artifacts or package-manager caches. Audits everything read-only, sorts it into buckets the user approves by name, and keeps anything that could lose work on a hold list. Branch deletion is a separate approval.
+description: Use for /cleanup or /worktree-cleanup, a low or full disk, or freeing space from worktrees, simulators, builds or caches. Removes only on approval.
 ---
 
 # Cleanup

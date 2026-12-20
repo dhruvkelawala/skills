@@ -1,6 +1,6 @@
 ---
 name: pr-watch
-description: Use when the user invokes /pr-watch, asks to watch a PR's checks or reviews, wants review findings on a PR fixed until it is clean, or says "post" in a thread that watches a PR. Checks the PR with a gate script each time T3 wakes the thread, repairs failed checks and bot findings, drafts replies to people and holds them until "post", and hands the PR back once CI, threads and each configured reviewer are clean at the exact current HEAD.
+description: Use for /pr-watch, watching a PR's checks or reviews, fixing review findings on a PR until clean, or "post" in a thread that watches a PR.
 ---
 
 # PR watch

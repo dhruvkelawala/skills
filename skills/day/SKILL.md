@@ -1,6 +1,6 @@
 ---
 name: day
-description: Use when the user invokes /day morning (the 10:00 scheduled task sends it) or /day night, says goodnight or that they are wrapping up for the day, or replies to the morning report or the goodnight list, as in "start 1 and 3", "yes", a change to a line, or "go on". The morning report lists the day's builds, reviews and overnight results and starts only the builds the reply names. The goodnight check suggests continue or stop for each run and stops only what the user confirms.
+description: Use for /day morning or /day night, a goodnight or wrap-up, or a reply to the morning report or goodnight list ("start 1 and 3", "yes", "go on").
 ---
 
 # Day

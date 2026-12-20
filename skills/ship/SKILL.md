@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Get an independent verdict on a risky PR, and land a PR or a stack bottom up, one PR at a time, pinned to the checked head. Use when the user invokes /ship, says "land" or `verify` on a PR, or wants a PR or stack landed.
+description: Use for /ship, "land" or `verify` on a PR, or landing a PR or stack. Records an independent verdict and lands bottom up, pinned to the checked head.
 ---
 
 # Ship

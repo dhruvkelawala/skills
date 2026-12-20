@@ -1,6 +1,6 @@
 ---
 name: perf
-description: Use when something is slow ("why so slow", "still slow") or on /perf. Measures the slow path, names the limiter, makes one fix, and measures again. `/perf baseline` only measures. `/perf diagnose`, or a shared CPU profile, trace, heap snapshot, or spindump, explains the cause without changing code.
+description: Use for /perf, "why so slow", or a slow path. Measures, fixes the limiter, measures again. `baseline` measures; `diagnose` or a profile explains.
 ---
 
 # Perf

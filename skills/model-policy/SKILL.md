@@ -1,6 +1,6 @@
 ---
 name: model-policy
-description: Use when selecting a model for a skill's helper, review or verification, or when a provider is unavailable, out of quota or rate-limited. Keeps work moving with the available model family while preserving independent reviews.
+description: Use when picking a model for a skill's helper, review or verification, or when a provider is unavailable, out of quota or rate-limited.
 ---
 
 # Model policy

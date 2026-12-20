@@ -1,6 +1,6 @@
 ---
 name: distill
-description: Use for /distill, or when a big or sensitive change (over about 1,000 changed lines, or touching crypto, auth, storage or release code) should become small PRs that each merge on their own. Rewrites it as slice branches, each with a green gate and, for a perf win, its own measured number. perf, hillclimb and fast-ci start it after a loop's big win.
+description: Use for /distill, or when a big (1,000+ lines) or sensitive (crypto, auth, storage, release) change should become small PRs that each merge alone.
 ---
 
 # Distill

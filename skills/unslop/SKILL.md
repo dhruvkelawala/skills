@@ -1,6 +1,6 @@
 ---
 name: unslop
-description: Cut AI tells from prose a person will read. Use when you write or edit docs, READMEs, PR or issue text, review comments or messages to people, and apply it before you save or post them. Also use when the user asks to cut AI tells. Not for chat replies, code or commit messages.
+description: Use when writing docs, READMEs, PR or issue text, review comments or messages to people, or asked to cut AI tells. Not for chat, code or commits.
 ---
 
 # Unslop

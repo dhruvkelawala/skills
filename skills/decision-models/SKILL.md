@@ -1,6 +1,6 @@
 ---
 name: decision-models
-description: Use before you propose or plan any design that turns what people type or write (messages, names, emails, descriptions, comments) into a decision, such as matching it to an ID or record, routing or categorising it, spotting duplicates, flagging abuse, or approving a request. Also use before writing an alias map, keyword list, regex over user text, fuzzy matcher, or an LLM prompt that only returns a label. Gives the measured decision models to use (Mammoth-1 and others), keeps exact rules in code, and shows how to spike.
+description: Use before designing code that turns what people type into a decision (match an ID, route, dedupe, flag, approve), or an alias map or regex.
 ---
 
 # Decision models
@@ -52,7 +52,7 @@ Pick the first that fits:
 
 1. **No network call allowed**, or the data must stay on the machine: self-host an open-weights model such as Kev or mammoth-1's weights, then spike it. If the data only has to stay in the EU, Decision Models serves mammoth-1 there as `s1-pro-5` (same answers in the bakeoff, about 195 ms), within 64 options and 8,192 input tokens per question.
 2. **Images, audio, video or PDFs** in the state: `google/gemini-decision-2`.
-3. **Latency matters more than accuracy**, such as a per-keystroke check: Jev 1.16 direct (`https://api.typesafe.ai/v1/systemone`), about 145 ms. Send `jev-1.16.0`, not `jev-latest`, which still points to 1.14. See `building-with-typesafe-jev`.
+3. **Latency matters more than accuracy**, such as a per-keystroke check: Jev 1.16 direct (`https://api.typesafe.ai/v1/systemone`), about 145 ms. Send `jev-1.16.0`, not `jev-latest`, which still points to 1.14. See `typesafe-ai`.
 4. **High-volume routing among many labels, cost first**: `baseten/joey-1` or `baseten/groundhog-1`. Not for yes/no judgments, where joey drops to 75%.
 5. **Anything else**: `baseten/mammoth-1`. Best or within the noise of the best on every task, and its probabilities are well calibrated, so its confidence bands can be trusted.
 

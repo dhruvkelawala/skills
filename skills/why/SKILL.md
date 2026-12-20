@@ -1,6 +1,6 @@
 ---
 name: why
-description: Use for /why, a question about why code or a past decision has its current shape, or a challenge to an action you took in this session ("why did you delete X?"). Answers from git and the PR in one to three sentences with a confidence word; `--deep` searches every source. Failures go to diagnosing-bugs, slowness to perf.
+description: Use for /why, why code or a decision has its shape, or a challenge to your action ("why delete X?"). Failures go to diagnosing-bugs, slowness to perf.
 ---
 
 # Why

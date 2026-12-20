@@ -1,6 +1,6 @@
 ---
 name: delulu
-description: Use for /delulu, $delulu, "be delulu", or when the user overrules your caution on a big ask ("why skip?", "we can do this", "I want all", "why not aim for X?", "find a way"). Takes the full target as asked, sorts every blocker into real or inherited, plans in machine time, builds the whole thing with outside proof, and stops only at a real wall it can show. Stays on for the rest of the conversation. For a deeper version of the same task use be-ambitious.
+description: "Use for /delulu, $delulu, \"be delulu\", or when the user overrules your caution on a big ask (\"why skip?\", \"find a way\"). Deeper task: be-ambitious."
 ---
 
 # Delulu

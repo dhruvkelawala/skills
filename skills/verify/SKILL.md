@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Discover and run every verification a project defines (tests, typecheck, lint, build, CI steps, commands named in agent instructions) and report each as passed, failed, or could-not-run. Use when the user invokes /verify, asks to run the project's checks, or a pipeline needs proof the tree is green before publishing.
+description: Use for /verify, running a project's checks (tests, typecheck, lint, build, CI steps), or proving the tree is green before publishing.
 ---
 
 # Verify

@@ -29,7 +29,7 @@ Run this step after the brief, and again each time the thread wakes:
 
 ## Brief
 
-The spec thread posts one brief for the whole spec, in [the brief](../SKILL.md#brief)'s shape, with three changes:
+The spec thread posts one brief for the whole spec, in [the brief](messages.md#brief)'s shape, with three changes:
 
 - The first line reads `Building #<spec> as a stack: <spec title>`.
 - Each plan step is one ticket, `#<n> <title>`, worded as the `Tickets:` list words it.

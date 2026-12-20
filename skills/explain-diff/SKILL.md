@@ -1,6 +1,6 @@
 ---
 name: explain-diff
-description: Explain a diff, commit, branch, range or PR in chat, opening with a before-and-after sketch, then in plain words the problem, the one key idea, and one real input traced through the changed code. Use when the user asks to explain a change, asks what a change does, or says they don't understand it, and when pr-review needs a deeper look at one PR.
+description: Use to explain a diff, commit, branch, range or PR in chat, when the user asks what a change does or doesn't get it, or for pr-review's deep look.
 ---
 
 # Explain a diff

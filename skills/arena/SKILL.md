@@ -1,6 +1,6 @@
 ---
 name: arena
-description: Use for /arena, "swarm this", competing attempts at one task, or parallel coverage of separate slices. Runs N isolated workers, then selects and verifies one result or consolidates an evidenced report.
+description: Use for /arena, "swarm this", competing attempts at one task, or parallel coverage of slices. Runs N isolated workers, then picks or merges results.
 ---
 
 # Arena

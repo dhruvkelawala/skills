@@ -1,6 +1,6 @@
 ---
 name: idea-foundry
-description: Use when the user invokes /idea-foundry, asks "what should I build", wants startup or project ideas generated and vetted, or wants a single idea of theirs steelmanned and red-teamed ("run it through the pipeline"). Runs multi-lens researched idea generation, rubric scoring, adversarial red-teaming, and a Shark Tank pitch deck to find or pressure-test ambitious project ideas.
+description: Use for /idea-foundry, "what should I build", generating and vetting project ideas, or red-teaming one idea ("run it through the pipeline").
 ---
 
 # Idea foundry
