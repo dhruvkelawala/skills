@@ -73,7 +73,7 @@ function brief({ building = "Building #7: Show the score on the results screen",
   ].join("\n");
 }
 
-// The six lines as SKILL.md's recap shows them, a markdown list so the thread keeps them apart.
+// The six lines as references/messages.md's recap shows them, a markdown list so the thread keeps them apart.
 const RECAP_LINES = [
   "- Built: the results screen shows the score, and a dash when there is none.",
   "- Review: pass 1 and autoreview clean, light lane.",
