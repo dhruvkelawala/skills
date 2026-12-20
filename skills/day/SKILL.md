@@ -11,6 +11,16 @@ Invoke as `/day night`, or say "goodnight". The check covers the project this th
 
 The user often reads the list on a phone. Put the answer first, and link each thread as `[title](t3-thread://v1/<threadId>)` with the `threadId` exactly as T3 returns it, so it opens in T3. Every link goes to a T3 thread or a web page, never to a local file or localhost.
 
+## When a turn may end
+
+The morning report runs from a scheduled task, and the goodnight reply is often the user's last message of the night, so nobody is watching to nudge a stalled turn on. A reply with no tool call ends the turn. End it only at one of these points:
+
+- Morning: the report is posted ([morning step 3](morning.md#3-post-the-report)), or the builds a reply named have started and their reply lines are posted ([morning step 4](morning.md#4-start-the-builds-the-reply-names)).
+- Night: the list is posted ([step 4](#4-post-the-list-and-wait)), or every stop is done, the night record is written and the reply is posted ([step 5](#5-act-on-the-reply)).
+- A reply leaves a line unclear, and you ask about that line.
+
+Each step's **Complete when** line is the checklist. Until the step's line holds, make the next tool call instead of ending on a summary that announces the next step, an offer to go on, a list of choices that block nothing, or a pause that only feels like a good place to report. A prep child or guide that is still running is a wait inside morning step 3, not a stop. A script error, a timeout or a failed read is not a stop either: give it the line the step says, and carry on.
+
 ## 1. Gather the threads
 
 1. Call `t3_thread_list` with `settled: false` and no `projectId`. It lists this thread's project, and returns that `projectId` and this thread's `currentThreadId`. When the check covers every project, list them with `t3_project_list` and call `t3_thread_list` with each `projectId` and `settled: false`. Follow `nextCursor` until it is null. Leave out this thread and archived threads. Subagent threads stay out, since their parent stands for them.

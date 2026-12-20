@@ -95,7 +95,7 @@ A timed-out command is a failed command. Record its error, stop what it left run
 
 ## Helpers
 
-Hand work to a native subagent on the thread's model. With no subagent available, do it yourself and say so.
+Do the work yourself by default. When it splits into independent parts, such as reading two separate subsystems, a native subagent on the thread's model can take each part. With no subagent available, do the parts yourself one after another.
 
 ## Attribution
 
