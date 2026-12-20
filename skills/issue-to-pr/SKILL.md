@@ -15,7 +15,7 @@ Invoke as `/issue-to-pr [<issue number | URL | Linear ticket | plan file>] [stac
 - `--spec <spec>` marks a ticket's build that a spec thread started. [Spec](references/spec.md#a-tickets-build) says what it adds.
 - `resume` continues a stopped run. Follow [resume](references/resume.md).
 
-After the brief posts, the run continues without waiting. It stops only for a hard blocker, the repair budget, or a gate that only a human can pass.
+After the brief posts, the run continues without waiting. It stops only for a hard blocker, the repair budget, or a gate that only a human can pass. A reply with no tool call ends the turn, so check [stopping](references/stopping.md) before writing one mid-run.
 
 `conditional-v1` is an opt-in pilot for the stage-3 extra opinion. Enroll only when the user or the pinned contract explicitly chooses it, by setting `review_policy: conditional-v1` while pinning the contract. Existing records and other runs keep the extra opinion. For enrolled runs, follow [the pilot facts and checkpoint](references/run-record.md#conditional-v1-pilot). All source-review passes, lane thresholds, tests, runtime proof, hosted review, repair budgets, ship rules and merge authority still apply, in their existing order.
 
