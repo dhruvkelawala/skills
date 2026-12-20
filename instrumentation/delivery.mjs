@@ -127,7 +127,7 @@ export async function emitBatch(config, inputs, { remember = false } = {}) {
   });
 }
 
-export async function flush(config) {
+export async function flush(config, { retryAll = false } = {}) {
   return locked(config, async (c) => {
     const endpoint = new URL('/api/public/otel/v1/traces', c.endpoint);
     if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname))) return { status: 'unavailable' };
@@ -135,7 +135,7 @@ export async function flush(config) {
     let delivered = 0;
     const deadline = Date.now() + c.timeoutMs;
     for (const item of await entries(c)) {
-      if (item.delivered || item.exhausted || item.next > Date.now() || Date.now() >= deadline) continue;
+      if (item.delivered || (!retryAll && (item.exhausted || item.next > Date.now())) || Date.now() >= deadline) continue;
       let ok = false;
       try {
         const send = async (url, body) => {

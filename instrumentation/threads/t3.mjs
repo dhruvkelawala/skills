@@ -13,7 +13,10 @@ export function readT3(path, scan = {}) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const threads = new Map();
-    for (const row of db.prepare('SELECT t.thread_id AS id, t.title, t.project_id AS projectId, t.payload_json AS payload, p.title AS project, p.workspace_root AS root FROM orchestration_v2_projection_threads t LEFT JOIN projection_projects p ON p.project_id = t.project_id').all()) {
+    for (const row of db.prepare(`SELECT t.thread_id AS id, t.title, t.project_id AS projectId, json_object('branch', t.payload_json ->> '$.branch', 'worktreePath', t.payload_json ->> '$.worktreePath',
+        'providerInstanceId', t.payload_json ->> '$.providerInstanceId', 'interactionMode', t.payload_json ->> '$.interactionMode',
+        'runtimeMode', t.payload_json ->> '$.runtimeMode', 'createdBy', t.payload_json ->> '$.createdBy',
+        'creationSource', t.payload_json ->> '$.creationSource', 'lineage', t.payload_json -> '$.lineage') AS payload, p.title AS project, p.workspace_root AS root FROM orchestration_v2_projection_threads t LEFT JOIN projection_projects p ON p.project_id = t.project_id`).all()) {
       threads.set(row.id, { id: row.id, title: row.title, projectId: row.projectId, project: row.project, root: row.root, payload: parse(row.payload) });
     }
     const native = new Map();
@@ -27,10 +30,18 @@ export function readT3(path, scan = {}) {
     }
     // A launch row that has not finished yet holds the watermark back for a day, so its child is found once it does.
     let watermark = scan.watermark ?? 0, unfinished = null;
-    for (const row of db.prepare("SELECT rowid, thread_id AS parent, json_extract(payload_json, '$.toolName') AS tool, json_extract(payload_json, '$.status') AS status, json_extract(payload_json, '$.output') AS output, updated_at AS updated FROM orchestration_v2_projection_turn_items WHERE rowid > ? AND type = 'dynamic_tool' ORDER BY rowid").iterate(watermark)) {
+    // Project only child identifiers for launch tools. Never load the tool result into JS.
+    const childIds = db.prepare(`
+      SELECT coalesce(payload_json ->> '$.output.structuredContent.threadId', payload_json ->> '$.output.threadId') AS id
+      FROM orchestration_v2_projection_turn_items WHERE rowid = ?1
+      UNION ALL
+      SELECT j.value ->> '$.threadId' FROM orchestration_v2_projection_turn_items i,
+        json_each(coalesce(i.payload_json -> '$.output.structuredContent.threads', i.payload_json -> '$.output.threads')) j
+      WHERE i.rowid = ?1`);
+    for (const row of db.prepare("SELECT rowid, thread_id AS parent, json_extract(payload_json, '$.toolName') AS tool, json_extract(payload_json, '$.status') AS status, updated_at AS updated FROM orchestration_v2_projection_turn_items WHERE rowid > ? AND type = 'dynamic_tool' ORDER BY rowid").iterate(watermark)) {
       watermark = row.rowid;
       if (!LAUNCH_TOOLS.test(row.tool ?? '')) continue;
-      const children = launched(parse(row.output));
+      const children = childIds.all({1: row.rowid}).map(r => r.id).filter(id => typeof id === 'string');
       if (!children.length && ['pending', 'running', 'waiting'].includes(row.status) && Date.now() - Date.parse(row.updated) < 86400000) unfinished ??= row.rowid - 1;
       for (const child of children) launches[child] = row.parent;
     }
@@ -39,12 +50,6 @@ export function readT3(path, scan = {}) {
     for (const { parent, child } of delegates) launchers.set(child, parent);
     return { threads, native, runs, launchers, scan: { watermark: unfinished ?? watermark, launches } };
   } finally { db.close(); }
-}
-
-// Thread IDs a launch tool returned: Claude wraps them in `structuredContent`, Codex returns them directly.
-function launched(output) {
-  const body = output?.structuredContent ?? output ?? {};
-  return [body.threadId, ...(Array.isArray(body.threads) ? body.threads.map((thread) => thread?.threadId) : [])].filter((id) => typeof id === 'string');
 }
 
 // The run that was active at a time: the last one started at or before it.

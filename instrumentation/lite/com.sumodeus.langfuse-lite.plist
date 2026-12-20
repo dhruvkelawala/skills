@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sumodeus.langfuse-lite</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__RUNNER__</string>
+    <string>serve</string>
+    <string>/Volumes/SumoDeus NVMe/langfuse-lite</string>
+    <string>3307</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Volumes/SumoDeus NVMe</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TELEMETRY_ENABLED</key><string>false</string>
+    <key>DO_NOT_TRACK</key><string>1</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>

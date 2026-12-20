@@ -1,3 +1,4 @@
+import { liteObservations } from '../lite/read.mjs';
 // Thread questions answered from the project's observations (GET /api/public/v2/observations).
 // Replays can repeat rows for a while, so each observation counts once by ID. A null cost means a request has no price.
 
@@ -59,6 +60,7 @@ export function compactionsPerThread(rows) {
 
 // Every observation in a time range, page by page.
 export async function observations(config, { from, to }) {
+  if (config.liteDatabase) return liteObservations(config.liteDatabase, { from, to });
   const auth = 'Basic ' + Buffer.from(config.publicKey + ':' + config.secretKey).toString('base64');
   const rows = [];
   let cursor;

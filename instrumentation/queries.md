@@ -1,6 +1,8 @@
 # Pilot queries and warnings
 
-Use the public `GET /api/public/v2/observations` endpoint with `traceId` and `fields=core,basic,usage,model,input,output,metadata`. Paginate until all observations are present. Deduplicate list rows by observation ID before inspecting the event tree. For authoritative measured tokens and request counts, use `GET /api/public/v2/metrics?query=<encoded JSON>` with the `usageQuery` exported by `queries.mjs`. The query sums numeric `runtime-tokens` scores with stable per-request IDs. Observation rows and ordinary observation aggregates can temporarily repeat usage during replay, so neither is authoritative for this pilot.
+On [Lite](lite/README.md) the metrics and custom model APIs return 501. Use `SELECT trace_id, sum(value) FROM scores WHERE name='runtime-tokens' GROUP BY trace_id` for measured pilot tokens. Score IDs are primary keys. The following metrics and monitor instructions apply to full Langfuse.
+
+Use the public `GET /api/public/v2/observations` endpoint with `traceId` and `fields=core,basic,usage,model,metadata`. Paginate until all observations are present. Deduplicate list rows by observation ID before inspecting the event tree. For authoritative measured tokens and request counts, use `GET /api/public/v2/metrics?query=<encoded JSON>` with the `usageQuery` exported by `queries.mjs`. The query sums numeric `runtime-tokens` scores with stable per-request IDs. Observation rows and ordinary observation aggregates can temporarily repeat usage during replay, so neither is authoritative for this pilot.
 
 The observation metadata includes `workflow`, `attempt`, `invocation`, `parent`, `stage`, `execution`, `outcome`, `reason`, `revision` and evidence. Select rows by those fields through the backend's observation filters or inspect the public readback:
 
@@ -43,7 +45,7 @@ A null cost means at least one request has no backend price. Keep it unknown, in
 
 ## Thread queries
 
-The general thread capture (`threads/`, schema `t3-thread/v1`) writes to its own project. Each Langfuse session is one T3 thread, or `claude:<id>` / `codex:<id>` for a session T3 doesn't know. `node instrumentation/threads/cli.mjs report <from> <to>` reads every `GET /api/public/v2/observations` page for the range and prints all three views below as JSON. They live in `threads/queries.mjs`:
+The general thread capture (`threads/`, schema `t3-thread/v1`) uses its own project on full Langfuse. On Lite set `liteDatabase` to the absolute SQLite file. The [read-only adapter](lite/read.mjs) selects the thread scope for the half-open UTC range and excludes pilot markers. Each Langfuse session is one T3 thread, or `claude:<id>` / `codex:<id>` / `antigravity:<id>` for a session T3 doesn't know. `node instrumentation/threads/cli.mjs report <from> <to>` uses that adapter or reads every `GET /api/public/v2/observations` page for the range and prints all three views below as JSON. They live in `threads/queries.mjs`:
 
 | Question | View | How |
 | --- | --- | --- |
@@ -51,6 +53,6 @@ The general thread capture (`threads/`, schema `t3-thread/v1`) writes to its own
 | Cost per lineage tree | `costPerTree` | Each thread climbs `metadata.launcher` (from `t3_thread_launch`, `create_threads` or `delegate_task`), then `metadata.lineageParent`, to its top thread; the tree sums every thread under it |
 | Compactions per thread | `compactionsPerThread` | Events with `metadata.kind = compaction`, with trigger counts and summed `preTokens` and `postTokens`; `handoff` events counted apart |
 
-Each view counts an observation ID once, because rows can repeat while ClickHouse merges a replay. A cost stays null while any request in it has no price, and `unpriced` says how many. Neither runtime logs the usage of the call that writes a compaction summary, so compaction cost is a known gap.
+Each view counts an observation ID once, because rows can repeat while ClickHouse merges a replay. A cost stays null while any request in it has no price, and `unpriced` says how many. Claude and Codex omit usage for the call that writes a compaction summary, so compaction cost is a known gap.
 
 For token totals, sum each generation's `usageDetails` per session. `recount <from> <to>` counts the same totals straight from the transcripts with separate code, so the two can be compared once ClickHouse settles. The thread project sends no `runtime-tokens` scores; at about 290,000 requests a month, one score request per request would not fit the 5-minute schedule.

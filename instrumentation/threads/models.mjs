@@ -1,3 +1,4 @@
+import { liteModels } from '../lite/read.mjs';
 // Model prices Langfuse 4.72 lacks, added to the thread project so its generations get a cost.
 // Prices are Anthropic list prices per token (claude-api skill, models table cached 2026-11-03):
 // Fable 5.2 is $8 input, $40 output, $0.20 cache read, $10 5-minute and $16 1-hour cache writes per million tokens.
@@ -28,6 +29,7 @@ export const MODELS = [{
 
 // Adds each missing model definition to the project the configuration's keys belong to. Existing ones are left alone.
 export async function defineModels(config) {
+  if (config.liteDatabase) return liteModels(config.liteDatabase);
   const headers = { authorization: 'Basic ' + Buffer.from(config.publicKey + ':' + config.secretKey).toString('base64'), 'content-type': 'application/json' };
   const present = new Set();
   for (let page = 1, pages = 1; page <= pages; page++) {

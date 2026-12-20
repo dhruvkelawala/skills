@@ -1,5 +1,6 @@
 // An independent recount of each session's tokens straight from the transcripts, to check what the capture sent.
-// It shares no parsing with the capture: it applies the same ownership rules to its own reading of the files.
+// Antigravity shares the protobuf projection. JSONL parsing and all token arithmetic are independent.
+import { conversations, steps } from './antigravity.mjs';
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
@@ -15,7 +16,7 @@ export async function recount({ home, t3Database, from, to }) {
     } finally { db.close(); }
   }
 
-  const files = [];
+  const files = await conversations(home, start, t3Database);
   for (const top of await readdir(home)) {
     const runtime = top.startsWith('.claude') ? 'claude' : top.startsWith('.codex') ? 'codex' : null;
     if (!runtime) continue;
@@ -33,6 +34,17 @@ export async function recount({ home, t3Database, from, to }) {
   const owner = new Map();   // request -> [transcript that first holds it, its session]
   const usage = new Map();   // request -> tokens
   for (const file of files) {
+    if (file.runtime === 'antigravity') {
+      const session = threads.get(file.native) ?? 'antigravity:' + file.native;
+      for (const { counters, source, start: at } of steps(file)) {
+        if (!counters || !(Date.parse(at) >= start && Date.parse(at) < end)) continue;
+        const key = 'antigravity|' + source;
+        if (owner.has(key)) continue;
+        owner.set(key, [file.path, session]);
+        usage.set(key, [2, 3, 4, 5].reduce((n, field) => n + (counters[field] ?? 0), 0));
+      }
+      continue;
+    }
     let native = basename(file.path, '.jsonl');
     if (file.runtime === 'claude' && basename(dirname(file.path)) === 'subagents') native = basename(dirname(dirname(file.path)));
     const requests = new Map();

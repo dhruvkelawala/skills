@@ -1,4 +1,4 @@
-// One capture pass: every changed Claude and Codex transcript on the machine, joined to T3's thread data,
+// One capture pass: every changed transcript on the machine, joined to T3's thread data,
 // sent to the general thread project. The issue-to-pr pilot's capture is separate and unchanged.
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -7,6 +7,7 @@ import { digest } from '../contract.mjs';
 import { durable, locked } from '../delivery.mjs';
 import { observationId, toSpan } from './contract.mjs';
 import { Outbox } from './outbox.mjs';
+import { antigravity, conversations } from './antigravity.mjs';
 import { readT3, runAt, threadFacts } from './t3.mjs';
 import { issueToPrRuns } from './workflows.mjs';
 import { abandoned, adapter, appended, identify, transcripts } from './transcripts.mjs';
@@ -42,7 +43,9 @@ export async function pass(config, { home = homedir() } = {}) {
     const workflows = await issueToPrRuns(home);
 
     const cursors = {};
-    for (const file of await transcripts(home, since)) {
+    const gravity = await conversations(home, since, config.t3Database);
+    gravity.sort((a, b) => a.born - b.born || a.path.localeCompare(b.path));
+    for (const file of [...await transcripts(home, since), ...gravity]) {
       const cursor = state.cursors?.[file.path];
       cursors[file.path] = cursor;
       if (cursor && cursor.ino === file.ino && cursor.size === file.size && cursor.mtime === file.mtime) continue;
@@ -68,11 +71,8 @@ export async function pass(config, { home = homedir() } = {}) {
 async function capture(file, cursor, { t3, workflows, outbox, since, owners, spawns }) {
   // A replaced or truncated transcript starts again from the top; ownership keeps its requests from repeating.
   const fresh = !cursor || cursor.ino !== file.ino || file.size < cursor.offset;
-  const who = fresh ? await identify(file) : cursor.who;
-  const start = fresh ? 0 : cursor.offset;
-  const progress = fresh ? {} : cursor.progress;
+  const who = file.native ? { native: file.native } : fresh ? await identify(file) : cursor.who;
   const session = sessionOf(file.runtime, who.parentNative ?? who.native, t3, workflows);
-  const read = adapter(file.runtime, progress, spawns);
   const mine = digest(file.path).slice(0, 12);
   // Streaming writes a request's counts across several rows, so a transcript's spans wait here and only the last
   // version of each reaches the outbox. Two versions in different batches could land in either order.
@@ -97,6 +97,22 @@ async function capture(file, cursor, { t3, workflows, outbox, since, owners, spa
     spans.set(span.spanId, span);
   };
 
+  if (file.runtime === 'antigravity') {
+    // Steps can finish in place. Revisit changed DBs and suppress unchanged observations.
+    const seen = {};
+    for (const event of antigravity(file)) {
+      if (Date.parse(event.start) < since) continue;
+      const key = observationId(event.kind, file.runtime, event.source);
+      seen[key] = digest(JSON.stringify(event)).slice(0, 16);
+      if (seen[key] !== cursor?.seen?.[key]) send(event);
+    }
+    for (const span of spans.values()) await outbox.add(span);
+    return { sent: spans.size, copied, bytes: 0, cursor: { ino: file.ino, size: file.size, mtime: file.mtime, seen } };
+  }
+
+  const start = fresh ? 0 : cursor.offset;
+  const progress = fresh ? {} : cursor.progress;
+  const read = adapter(file.runtime, progress, spawns);
   let offset = start;
   for await (const { row, offset: next } of appended(file.path, start)) {
     offset = next;
