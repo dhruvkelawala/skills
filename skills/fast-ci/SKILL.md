@@ -1,6 +1,6 @@
 ---
 name: fast-ci
-description: Use for /fast-ci, "speed up CI", "make CI faster", "audit CI", or when a repo's CI is slow. Audits the last 150 runs into waiting, setup and running at p50 and p95, hits strict speed budgets (PR under 1 minute at p50 and under 2 at p95) without hiding failures or dropping checks, ships one small PR per change with real before-and-after numbers, and batches account, secret or billing items with monthly cost. `/fast-ci audit` only measures.
+description: Use for /fast-ci, "speed up CI", "audit CI", or slow CI. Audits runs at p50 and p95 and ships small PRs to hit speed budgets. `audit` only measures.
 ---
 
 # Fast CI

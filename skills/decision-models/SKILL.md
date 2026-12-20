@@ -1,6 +1,6 @@
 ---
 name: decision-models
-description: Use before you propose or plan any design that turns what people type or write (messages, names, emails, descriptions, comments) into a decision, such as matching it to an ID or record, routing or categorising it, spotting duplicates, flagging abuse, or approving a request. Also use before writing an alias map, keyword list, regex over user text, fuzzy matcher, or an LLM prompt that only returns a label. Gives the measured decision models to use (Mammoth-1 and others), keeps exact rules in code, and shows how to spike.
+description: Use before designing code that turns what people type into a decision (match an ID, route, dedupe, flag, approve), or an alias map or regex.
 ---
 
 # Decision models

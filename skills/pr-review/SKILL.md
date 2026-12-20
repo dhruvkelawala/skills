@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Review a PR or a stack, or the current project's review queue in one sitting, one PR at a time. It owns the review queue, and /pr-review queue starts at its top. /code-review and an independent second opinion find the problems first while T3 writes the tour in the PR's Guide tab; the agent then explains the PR in an intro and a wrap-up with a suggested verdict, and posts one review only on the user's word. Use when the user invokes /pr-review, asks to review, walk through or test a PR, a stack or a diff before approving, asks what to review next or for the review queue, or asks to review their own open PRs or PRs by an author.
+description: Use for /pr-review (a PR, stack, range or queue), to review, walk through or test a PR before approving, for the review queue, or PRs by author.
 compatibility: Requires git and gh.
 ---
 

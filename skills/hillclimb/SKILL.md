@@ -1,6 +1,6 @@
 ---
 name: hillclimb
-description: Use for /hillclimb, or a request to keep improving one score toward a target, such as speed, a critic or eval score, a pass rate, or a size. Makes one change per attempt, keeps or reverts it, and logs every attempt. `/hillclimb resume` continues from the log. For one slow path use perf.
+description: "Use for /hillclimb, or to keep improving one score toward a target (speed, eval score, pass rate, size). `resume` continues. One slow path: perf."
 ---
 
 # Hillclimb

@@ -1,6 +1,6 @@
 ---
 name: codebase-dive
-description: Use for /codebase-dive, or when the user wants to learn a whole unfamiliar or agent-written codebase at their own pace, such as one they inherit, audit, onboard to or prepare for a release. Guides a paced, file-by-file read, fixing small things as you go, keeping a living checklist, and filing the rest as issues. For one PR or changeset use pr-review or explain-diff instead.
+description: Use for /codebase-dive, or to learn a whole unfamiliar or agent-written codebase file by file at your own pace. For one PR, use pr-review instead.
 ---
 
 # Codebase dive

@@ -1,6 +1,6 @@
 ---
 name: evidence
-description: Use when the user invokes /evidence, asks how to prove a feature works in this repo, or when /issue-to-pr finds no EVIDENCE.md. Writes or refreshes EVIDENCE.md, which tells an agent how to run each part of the project, capture proof that a feature works (screenshots, recordings, terminal transcripts, request and response captures), and publish that proof for PRs.
+description: Use for /evidence, a question on how to prove a feature works in this repo, or when /issue-to-pr finds no EVIDENCE.md. Writes or refreshes it.
 ---
 
 # Evidence

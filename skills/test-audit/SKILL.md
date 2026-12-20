@@ -1,6 +1,6 @@
 ---
 name: test-audit
-description: Use when writing, changing or reviewing a test, or when the user asks to audit or prune a test suite. Gates each new test on the behaviour it protects and the bug that would fail it, rejects duplicate, tautological and implementation-coupled tests and test-only production seams, and removes low-value tests in owner batches.
+description: Use when writing, changing or reviewing a test, or auditing or pruning a test suite. Gates each test on the behaviour it protects.
 ---
 
 # Test audit

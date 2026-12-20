@@ -1,6 +1,6 @@
 ---
 name: show-me-your-work
-description: Use for /show-me-your-work, long or unattended runs, or a release manager's merge digest. Keeps an append-only decision log with reasons, evidence and observed results, then audits the trail before handoff.
+description: Use for /show-me-your-work, long or unattended runs, or a release manager's merge digest. Keeps and audits an append-only decision log with evidence.
 ---
 
 # Show me your work

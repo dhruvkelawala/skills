@@ -1,7 +1,6 @@
 ---
 name: council
-description: >-
-  Use for /council, when the user asks to consult the council, or wants several other models to challenge a plan, decision, design, diagnosis, draft or PR before acting on it. Each member scores the same brief out of 10 alone and read-only for up to three rounds while the thread changes its position, rebuts with evidence, or overrides an overridable lone holdout once the other members pass, then reports the scores, changes, dissent and follow-ups. `/council pr NUMBER`, or "merge once the council is happy", gates a merge: the PR lands through ship only after the council passes the same head.
+description: Use for /council, "consult the council", or other models challenging a plan, design or PR. `/council pr N` or "merge once it's happy" gates a merge.
 ---
 
 # Council

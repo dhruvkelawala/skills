@@ -1,6 +1,6 @@
 ---
 name: apr
-description: Use when the user invokes /apr, /apr claude or /apr --skip-review, asks to review and publish local changes, or when /issue-to-pr or /pr-watch reaches its publish step. Autoreviews from a pinned base, commits, pushes, opens or updates a ready-for-review GitHub PR, standalone or as a stacked layer, then watches it with /pr-watch until CI and reviewers are clean. Its thread then owns the PR until it merges.
+description: Use for /apr, /apr claude or /apr --skip-review, to review and publish local changes, or at the /issue-to-pr or /pr-watch publish step. Opens a PR.
 ---
 
 # APR

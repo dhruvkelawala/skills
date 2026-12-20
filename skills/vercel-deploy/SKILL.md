@@ -1,6 +1,6 @@
 ---
 name: vercel-deploy
-description: Deploy or redeploy an app, site or static page to Vercel, including requests for Work Vercel, company Vercel or personal Vercel. Use existing source or rendered output; creating or explaining the content is a separate task.
+description: Use to deploy or redeploy an app, site or static page to Work or personal Vercel from existing source or output. Not for creating the content.
 ---
 
 # Vercel deploy

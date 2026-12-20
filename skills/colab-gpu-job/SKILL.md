@@ -1,6 +1,6 @@
 ---
 name: colab-gpu-job
-description: Use for /colab-gpu-job, or a request to run a heavy Python job (transcription, upscaling, fine-tunes, evals, model bake-offs) on a Google Colab GPU with Google's official Colab CLI, from the terminal and unattended. Checks the compute-unit balance, uploads inputs, runs, downloads outputs, always shuts the runtime down, and reports units used. Needs a signed-in Colab account.
+description: Use for /colab-gpu-job, or a heavy Python job (transcription, fine-tunes, evals, bake-offs) to run unattended on a Google Colab GPU via its CLI.
 ---
 
 # Colab GPU job

@@ -1,6 +1,6 @@
 ---
 name: how
-description: Use for /how, a question about how code or a PR works, or a question about where a change should live. Gives a short answer that traces one real input through the code. For a full PR review use pr-review; for why code took its shape use why.
+description: "Use for /how, how code or a PR works, or where a change should live. Traces one real input. Full PR review: pr-review. Why code is shaped so: why."
 ---
 
 # How

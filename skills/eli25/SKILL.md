@@ -1,6 +1,6 @@
 ---
 name: eli25
-description: Use for /eli25, or when the user asks to explain a PR, stack, plan, spike, system, incident or concept as a short visual page, or to update an explainer. Also use unasked after a review intro or a recap whose PR adds a part, changes a flow across parts, or is a stack, and when the user still doesn't get a chat answer. Writes a page of about 400 words in the Field Guide look and shows it in the thread as a T3 visual page.
+description: Use for /eli25, or to explain a PR, stack, plan, system, incident or concept as a short visual page. Also unasked after a multi-part PR's recap.
 ---
 
 # eli25

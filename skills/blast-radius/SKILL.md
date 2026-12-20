@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: Use for /blast-radius, "what could this break", or a release manager's safety check after a build and before merge. Looks beyond the diff and proves the key safety assumption by running real code.
+description: Use for /blast-radius, "what could this break", or a safety check before merge. Looks past the diff and proves the key assumption by running code.
 ---
 
 # Blast radius

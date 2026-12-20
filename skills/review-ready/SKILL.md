@@ -1,6 +1,6 @@
 ---
 name: review-ready
-description: Use before declaring any code, test, workflow or agent-instruction change complete, in preflight before implementing one, or when the user asks for the review-ready gate. Checks the change against a design contract (readable entry points, deep modules, real seams, tests through the interface, no comment noise) and writes the gate report.
+description: Use before calling any code, test, workflow or agent-instruction change complete, in preflight, or for the review-ready gate. Checks design.
 ---
 
 # Review-ready gate

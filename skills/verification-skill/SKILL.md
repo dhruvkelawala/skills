@@ -1,6 +1,6 @@
 ---
 name: verification-skill
-description: Use when a repo has no repeatable way for an agent to launch and drive its app to prove a feature works (`create`), or when its `verify-<app>` skill needs checking against the source and the running app (`check`). Writes and maintains `.agents/skills/verify-<app>/`, with launch, doctor, drive and cleanup steps and a feature map. For repository checks use /verify; for PR proof and publishing use /evidence.
+description: Use when a repo can't launch and drive its app to prove a feature (`create`) or its verify-<app> skill needs checking (`check`). Not /verify.
 license: MIT (LICENSE)
 ---
 
