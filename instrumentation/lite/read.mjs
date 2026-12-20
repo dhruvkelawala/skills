@@ -15,7 +15,7 @@ export function liteObservations(path, { from, to }) {
     const rows = [];
     const sql = db.prepare(`
       SELECT id, type, session_id AS sessionId, total_cost AS totalCost,
-        json_extract(metadata, '$.kind', '$.trigger', '$.preTokens', '$.postTokens',
+        json_extract(coalesce(metadata, '{}'), '$.kind', '$.trigger', '$.preTokens', '$.postTokens',
           '$.launcher', '$.lineageParent') AS facts
       FROM observations WHERE scope_name = ? AND start_time >= ? AND start_time < ?
       ORDER BY start_time, id`);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdirSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { initialize, prune } from './retention.mjs';
+import { initialize, prune, pruneInWorker } from './retention.mjs';
 
 process.umask(0o077);
 process.env.TELEMETRY_ENABLED = 'false';
@@ -21,9 +21,13 @@ if (command === 'prune') {
   // The pinned CLI exports main and otherwise runs it on import.
   globalThis.__LANGFUSE_LITE_NO_MAIN__ = true;
   const { main } = await import('langfuse-lite/dist/cli.js');
-  const maintain = () => {
-    try { console.log(JSON.stringify(prune(path))); }
-    catch (error) { console.error('Lite maintenance failed', error.code); }
+  let running = false;
+  const maintain = async () => {
+    if (running) return;
+    running = true;
+    try { console.log(JSON.stringify(await pruneInWorker(path))); }
+    catch (error) { console.error('Lite maintenance failed', error.code ?? error.name); }
+    finally { running = false; }
   };
   setTimeout(maintain, 60000).unref();
   setInterval(maintain, 86400000).unref();

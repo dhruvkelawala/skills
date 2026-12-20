@@ -28,7 +28,7 @@ export async function conversations(home, since, t3Database) {
       const wal = await stat(path + '-wal').catch(() => null);
       const mtime = Math.max(info.mtimeMs, wal?.mtimeMs ?? 0);
       if (mtime >= since) files.push({ runtime: 'antigravity', native: entry.name.slice(0, -3), path,
-        size: info.size + (wal?.size ?? 0), mtime, born: info.birthtimeMs, ino: info.ino, wal: !!wal?.size });
+        size: info.size + (wal?.size ?? 0), mtime, born: info.birthtimeMs, ino: info.ino, wal: Boolean(wal) });
     }
   }
   return files;
@@ -64,9 +64,12 @@ function fields(bytes, wanted) {
 }
 
 function time(bytes) {
-  if (!bytes) return;
+  if (!(bytes instanceof Uint8Array) || !bytes.length) return;
   const stamp = fields(bytes, [1, 2]);
-  return new Date(stamp[1] * 1000 + Math.floor((stamp[2] ?? 0) / 1e6)).toISOString();
+  const seconds = stamp[1], nanos = stamp[2] ?? 0;
+  if (!Number.isSafeInteger(seconds) || !Number.isSafeInteger(nanos) || nanos >= 1e9) return;
+  const ms = seconds * 1000 + Math.floor(nanos / 1e6);
+  if (ms <= 8.64e15) return new Date(ms).toISOString();
 }
 
 const string = bytes => bytes instanceof Uint8Array ? Buffer.from(bytes).toString() : undefined;
@@ -78,11 +81,13 @@ export function* steps(file) {
   if (!file.wal) url.search = 'immutable=1';
   const db = new DatabaseSync(url.href, { readOnly: true });
   try {
-    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table'").get()) return;
+    db.exec('PRAGMA busy_timeout=3000');
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='steps'").get()) return;
     for (const { metadata } of db.prepare('SELECT metadata FROM steps WHERE metadata IS NOT NULL ORDER BY idx').iterate()) {
       const m = fields(metadata, [1, 4, 8, 9, 12]);
       if (!m[1] || !(m[9] || m[4])) continue;
       const start = time(m[1]), end = time(m[8]), turn = string(m[12]);
+      if (!start) continue;
       if (m[9]) {
         const u = fields(m[9], [1, 2, 3, 4, 5, 7, 9, 11]);
         const source = string(u[11]) || string(u[7]);

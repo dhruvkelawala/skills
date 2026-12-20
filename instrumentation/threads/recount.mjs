@@ -36,12 +36,20 @@ export async function recount({ home, t3Database, from, to }) {
   for (const file of files) {
     if (file.runtime === 'antigravity') {
       const session = threads.get(file.native) ?? 'antigravity:' + file.native;
-      for (const { counters, source, start: at } of steps(file)) {
-        if (!counters || !(Date.parse(at) >= start && Date.parse(at) < end)) continue;
+      // Commit only complete reads. A busy or vanished DB must not claim partial ownership.
+      const requests = new Map();
+      try {
+        for (const { counters, source, start: at } of steps(file)) {
+          if (!counters || Date.parse(at) < start) continue;
+          const tokens = [2, 3, 4, 5].reduce((n, field) => n + (counters[field] ?? 0), 0);
+          requests.set(source, { at, tokens });
+        }
+      } catch { continue; }
+      for (const [source, { at, tokens }] of requests) {
         const key = 'antigravity|' + source;
-        if (owner.has(key)) continue;
+        if (Date.parse(at) >= end || owner.has(key)) continue;
         owner.set(key, [file.path, session]);
-        usage.set(key, [2, 3, 4, 5].reduce((n, field) => n + (counters[field] ?? 0), 0));
+        usage.set(key, tokens);
       }
       continue;
     }

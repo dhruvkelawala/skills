@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node instrumentation/threads/cli.mjs pass | backfill <from> | recount <from> <to> | report <from> <to> | models | status | flush
+// node instrumentation/threads/cli.mjs pass | backfill <from> | recount <from> <to> | report <from> <to> | models | status | flush [--retry-all]
 // Reads the private configuration named by T3_THREADS_CONFIG. Prints one JSON result and always exits 0.
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -25,8 +25,10 @@ export async function main(args, env = process.env) {
     }
     if (args[0] === 'models') return await defineModels(config);
     if (args[0] === 'status') return await status(config);
-    if (args[0] === 'flush') return await flush(config);
-    return { status: 'unavailable', reason: 'usage: pass | backfill <from> | recount <from> <to> | report <from> <to> | models | status | flush' };
+    if (args[0] === 'flush' && (args.length === 1 || (args.length === 2 && args[1] === '--retry-all'))) {
+      return await flush(config, { retryAll: args[1] === '--retry-all' });
+    }
+    return { status: 'unavailable', reason: 'usage: pass | backfill <from> | recount <from> <to> | report <from> <to> | models | status | flush [--retry-all]' };
   } catch { return { status: 'unavailable' }; }
 }
 

@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { statSync } from 'node:fs';
 
@@ -49,4 +50,16 @@ export function prune(path, now = Date.now()) {
     const { busy } = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
     return { ...counts, cutoff, incremental, checkpointBusy: Boolean(busy) };
   } finally { db.close(); }
+}
+
+// Keep the HTTP event loop available between SQLite write transactions.
+export function pruneInWorker(path, now = Date.now()) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./maintenance.mjs', import.meta.url), { workerData: { path, now } });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', code => {
+      if (code !== 0) reject(new Error('Lite maintenance worker exited with ' + code));
+    });
+  });
 }

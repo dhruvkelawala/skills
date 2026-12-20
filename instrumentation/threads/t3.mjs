@@ -36,8 +36,13 @@ export function readT3(path, scan = {}) {
       FROM orchestration_v2_projection_turn_items WHERE rowid = ?1
       UNION ALL
       SELECT j.value ->> '$.threadId' FROM orchestration_v2_projection_turn_items i,
-        json_each(coalesce(i.payload_json -> '$.output.structuredContent.threads', i.payload_json -> '$.output.threads')) j
-      WHERE i.rowid = ?1`);
+        json_each(CASE
+          WHEN json_type(i.payload_json, '$.output.structuredContent.threads') = 'array'
+            THEN i.payload_json -> '$.output.structuredContent.threads'
+          WHEN json_type(i.payload_json, '$.output.threads') = 'array'
+            THEN i.payload_json -> '$.output.threads'
+        END) j
+      WHERE i.rowid = ?1 AND j.type = 'object'`);
     for (const row of db.prepare("SELECT rowid, thread_id AS parent, json_extract(payload_json, '$.toolName') AS tool, json_extract(payload_json, '$.status') AS status, updated_at AS updated FROM orchestration_v2_projection_turn_items WHERE rowid > ? AND type = 'dynamic_tool' ORDER BY rowid").iterate(watermark)) {
       watermark = row.rowid;
       if (!LAUNCH_TOOLS.test(row.tool ?? '')) continue;

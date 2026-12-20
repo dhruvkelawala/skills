@@ -99,10 +99,14 @@ async function capture(file, cursor, { t3, workflows, outbox, since, owners, spa
 
   if (file.runtime === 'antigravity') {
     // Steps can finish in place. Revisit changed DBs and suppress unchanged observations.
-    const seen = {};
+    // Compare only the final version, otherwise an earlier duplicate can replace it on rescan.
+    const latest = new Map();
     for (const event of antigravity(file)) {
       if (Date.parse(event.start) < since) continue;
-      const key = observationId(event.kind, file.runtime, event.source);
+      latest.set(observationId(event.kind, file.runtime, event.source), event);
+    }
+    const seen = {};
+    for (const [key, event] of latest) {
       seen[key] = digest(JSON.stringify(event)).slice(0, 16);
       if (seen[key] !== cursor?.seen?.[key]) send(event);
     }

@@ -12,7 +12,7 @@ import { toSpan } from '../threads/contract.mjs';
 import { Outbox } from '../threads/outbox.mjs';
 import { observations } from '../threads/queries.mjs';
 import { cutover } from './cutover.mjs';
-import { prune } from './retention.mjs';
+import { prune, pruneInWorker } from './retention.mjs';
 
 test('pinned Lite starts on loopback, accepts the buffered OTLP format and survives online pruning', { timeout: 15000 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'lite-smoke-'));
@@ -44,7 +44,7 @@ test('pinned Lite starts on loopback, accepts the buffered OTLP format and survi
   const api = await observations(config, { from: new Date(from).toISOString(), to: new Date(to).toISOString() });
   assert.equal(rows.length, 2);
   assert.deepEqual(rows.map(r => r.id).sort(), api.map(r => r.id).sort());
-  assert.equal(prune(liteDatabase, Date.parse(to)).observations, 1);
+  assert.equal((await pruneInWorker(liteDatabase, Date.parse(to))).observations, 1);
   assert.equal(prune(liteDatabase, Date.parse(to)).observations, 0);
   assert.equal((await observations({ liteDatabase }, { from, to })).length, 1);
 });

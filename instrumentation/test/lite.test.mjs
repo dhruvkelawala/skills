@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { initialize, prune } from '../lite/retention.mjs';
+import { initialize, prune, pruneInWorker } from '../lite/retention.mjs';
 import { cutover } from '../lite/cutover.mjs';
 import { observations, costPerTree, compactionsPerThread } from '../threads/queries.mjs';
 import { defineModels } from '../threads/models.mjs';
@@ -52,10 +52,11 @@ test('Lite report reads only thread rows in [from,to), including null costs and 
     ('a','t3-thread/v1','2026-11-20T00:00:00.000Z','GENERATION','child',NULL,'{"launcher":"root"}','unknown'),
     ('b','t3-thread/v1','2026-11-21T00:00:00.000Z','EVENT','child',NULL,'{"kind":"compaction","trigger":"auto"}',NULL),
     ('c','skill-run/v1','2026-11-22T00:00:00.000Z','GENERATION','pilot',5,'{}','pilot'),
+    ('no-meta','t3-thread/v1','2026-11-20T01:00:00.000Z','SPAN','other',NULL,NULL,NULL),
     ('d','t3-thread/v1','2026-11-23T00:00:00.000Z','EVENT','late',NULL,'{}',NULL)`);
   db.close();
   const rows = await observations({ liteDatabase }, { from: '2026-11-20', to: '2026-11-23' });
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.deepEqual(costPerTree(rows), { root: { threads: ['child'], cost: null, unpriced: 1, requests: 1 } });
   assert.equal(compactionsPerThread(rows).child.auto, 1);
   assert.deepEqual((await defineModels({ liteDatabase })).models.map(Object.values), [['unknown', 1, 1]]);
@@ -94,4 +95,27 @@ test('cutover probes Lite, preserves rejected batches, and retries exhausted thr
   assert.ok(auth.every(v => v === 'Basic ' + Buffer.from('pk-lf-local:sk-lf-local').toString('base64')));
   await writeFile(config, JSON.stringify({ ...c, endpoint: 'https://example.org' }));
   await assert.rejects(cutover('threads', config, '--flush'), /loopback/);
+});
+
+test('pruning across chunk boundaries detaches every mixed envelope, even with unlinked expired spans', async t => {
+  const path = join(await home(t), 'lite.db');
+  initialize(path);
+  const db = new DatabaseSync(path);
+  t.after(() => db.close());
+  db.exec(`
+    PRAGMA journal_mode=WAL;
+    CREATE TABLE otlp_requests(id INTEGER PRIMARY KEY);
+    CREATE TABLE observations(start_time TEXT, otlp_request_id INTEGER REFERENCES otlp_requests(id));
+    CREATE TABLE scores(timestamp TEXT);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 601)
+      INSERT INTO otlp_requests SELECT i FROM ids;
+    INSERT INTO observations SELECT '2026-11-01', NULL FROM otlp_requests;
+    INSERT INTO observations SELECT '2026-11-02', id FROM otlp_requests;
+    INSERT INTO observations SELECT '2026-12-01', id FROM otlp_requests;`);
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const result = await pruneInWorker(path, now);
+  assert.equal(result.observations, 1202);
+  assert.equal(result.requests, 601);
+  assert.equal(db.prepare('SELECT count(*) n FROM observations WHERE otlp_request_id IS NULL').get().n, 601);
+  assert.equal(prune(path, now).requests, 0);
 });

@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fixture, sessionTotals } from './threads-fixture.mjs';
 import { pass } from '../threads/capture.mjs';
 import { recount } from '../threads/recount.mjs';
+import { conversations } from '../threads/antigravity.mjs';
 import { traceId } from '../threads/contract.mjs';
 
 const integer = n => n < 128 ? [n] : [128 | (n & 127), ...integer(Math.floor(n / 128))];
@@ -56,4 +57,52 @@ test('Antigravity reads only step metadata, joins Nightly, follows WAL commits a
   assert.equal((await readdir(dir)).length, 1);
   assert.ok(!f.bodies.join('').includes(secret));
   assert.ok(!(await readFile(join(f.home, 'outbox/state.json'), 'utf8')).includes(secret));
+});
+
+test('the final version of a repeated response wins on every rescan and in recount', async t => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const dir = join(f.home, '.gemini/antigravity-acp/conversations');
+  await mkdir(dir, { recursive: true });
+  const native = '12345678-1234-4321-8123-123456789012';
+  const db = new DatabaseSync(join(dir, native + '.db'));
+  const from = '2026-11-22T11:00:00Z', to = '2026-11-22T12:00:00Z';
+  const stamp = proto({ 1: Date.parse(from) / 1000 });
+  const capture = () => pass(f.config(), { home: f.home });
+  try {
+    db.exec('PRAGMA journal_mode=WAL; CREATE TABLE steps(idx INTEGER PRIMARY KEY, metadata BLOB)');
+    const insert = db.prepare('INSERT INTO steps(metadata) VALUES (?)');
+    for (const input of [1, 50]) insert.run(proto({ 1: stamp, 9: proto({ 2: input, 7: 'same' }) }));
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const [file] = await conversations(f.home, 0);
+    assert.equal(file.wal, true);
+    assert.equal((await capture()).events, 1);
+    insert.run(proto({ 1: stamp, 9: proto({ 2: 5, 11: 'other' }) }));
+    assert.equal((await capture()).events, 1);
+    assert.deepEqual(sessionTotals(f.spans), { ['antigravity:' + native]: { requests: 2, tokens: 55 } });
+    assert.deepEqual(await recount({ home: f.home, from, to }), sessionTotals(f.spans));
+  } finally { db.close(); }
+});
+
+test('invalid timestamps, missing steps tables and a corrupt conversation leave valid requests available', async t => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const dir = join(f.home, '.gemini/antigravity/conversations');
+  await mkdir(dir, { recursive: true });
+  const file = n => join(dir, '12345678-1234-4321-8123-12345678901' + n + '.db');
+  const from = '2026-11-22T11:00:00Z', to = '2026-11-22T12:00:00Z';
+  const db = new DatabaseSync(file(1));
+  db.exec('CREATE TABLE steps(idx INTEGER PRIMARY KEY, metadata BLOB)');
+  for (const stamp of [Buffer.alloc(0), proto({ 2: 1 }), proto({ 1: 9000000000000 }), proto({ 1: Date.parse(from) / 1000 })]) {
+    db.prepare('INSERT INTO steps(metadata) VALUES (?)').run(proto({ 1: stamp, 8: Buffer.alloc(0), 9: proto({ 2: 20, 11: 'valid' }) }));
+  }
+  db.close();
+  const empty = new DatabaseSync(file(2));
+  empty.exec('CREATE TABLE unrelated(id INTEGER)');
+  empty.close();
+  await writeFile(file(3), 'invalid database');
+  const result = await pass(f.config(), { home: f.home });
+  assert.equal(result.unavailable, 1);
+  assert.equal(result.events, 1);
+  assert.deepEqual(await recount({ home: f.home, from, to }), sessionTotals(f.spans));
 });

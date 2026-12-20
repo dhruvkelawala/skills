@@ -51,7 +51,7 @@ A flush recovers buffered events only. To rebuild history in an empty Lite datab
 
 ## Retention and inspection
 
-The runner prunes a minute after launch and daily. To run manually use `node instrumentation/lite/run.mjs prune "/Volumes/SumoDeus NVMe/langfuse-lite"`. Use a dedicated telemetry DB. All observations and scores expire at 45 days by start time and score timestamp, respectively. Pruning uses short write transactions. It removes orphaned OTLP requests and discards mixed-age raw envelopes when their first span expires, retaining newer observations for queries. This limits later raw replay via Lite's push command. Dataset tables are outside this policy.
+The runner prunes a minute after launch and daily. A short-lived worker thread runs maintenance in the server process so HTTP can continue between write transactions. To run manually use `node instrumentation/lite/run.mjs prune "/Volumes/SumoDeus NVMe/langfuse-lite"`. Use a dedicated telemetry DB. All observations and scores expire at 45 days by start time and score timestamp, respectively. Pruning uses short write transactions. It removes orphaned OTLP requests and discards mixed-age raw envelopes when their first span expires, retaining newer observations for queries. This limits later raw replay via Lite's push command. Dataset tables are outside this policy.
 
 New databases use incremental vacuum. Existing files reuse free pages without a blocking full vacuum. A busy checkpoint leaves the WAL for the next run. Retention limits history by age, with no hard byte cap. Sustained readers can delay space reclamation.
 
