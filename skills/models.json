@@ -101,7 +101,7 @@
     },
     "research": {
       "for": "the research skill and wayfinder's research tickets",
-      "use": { "driver": "claudeAgent", "model": "claude-sonnet-5-5", "effort": "high" },
+      "use": { "driver": "antigravity", "model": "gemini-4-neon", "effort": "high" },
       "ifUnavailable": "thread"
     }
   }
