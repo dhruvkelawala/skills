@@ -19,7 +19,8 @@
     "haiku": { "driver": "claudeAgent", "model": "claude-haiku-5-5", "effort": "medium" },
     "sol": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
     "astra": { "names": ["codex", "gpt"], "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" },
-    "neon": { "names": ["gemini", "antigravity"], "driver": "antigravity", "model": "gemini-4-neon", "effort": "high" }
+    "neon": { "names": ["gemini", "antigravity"], "driver": "antigravity", "model": "gemini-4-neon", "effort": "high" },
+    "helium": { "driver": "antigravity", "model": "gemini-helium", "effort": "high" }
   },
   "jobs": {
     "build-default": {
@@ -101,7 +102,7 @@
     },
     "research": {
       "for": "the research skill and wayfinder's research tickets",
-      "use": { "driver": "antigravity", "model": "gemini-4-neon", "effort": "high" },
+      "use": { "driver": "antigravity", "model": "gemini-helium", "effort": "high" },
       "ifUnavailable": "thread"
     }
   }

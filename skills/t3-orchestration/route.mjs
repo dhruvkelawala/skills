@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Prints the delegate_task target and t3_thread_launch modelSelection for a
 // short name ("neon"), a lab or harness ("gemini", "codex") or a model id,
-// using the aliases and instances in ../models.json.
+// using the aliases and instances in ../models.json. A model id that an alias
+// names takes that alias's default effort.
 //
 //   node route.mjs neon            -> Antigravity, default effort
 //   node route.mjs "sol max"       -> effort override
@@ -15,7 +16,7 @@ export function route(query, effort, config = JSON.parse(readFileSync(MODELS, "u
   const key = query.trim().toLowerCase();
   const { aliases, instances } = config;
   const alias = Object.keys(aliases).find(
-    (name) => name === key || aliases[name].names?.includes(key),
+    (name) => name === key || aliases[name].names?.includes(key) || aliases[name].model === key,
   );
   const entry = alias ? aliases[alias] : { model: key, driver: familyDriver(key) };
   if (!entry.driver) {

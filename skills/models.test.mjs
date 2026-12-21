@@ -61,7 +61,7 @@ test("the perf, distill, bulk, build and research jobs run on their locked model
   assert.deepEqual(jobs.distill.use, { driver: "claudeAgent", model: "claude-fable-5-2", effort: "high" });
   assert.deepEqual(jobs["bulk-classify"].use, { driver: "claudeAgent", model: "claude-haiku-5-5", effort: "medium" });
   assert.deepEqual(jobs["build-default"].use, { driver: "claudeAgent", model: "claude-opus-5-5", effort: "high" });
-  assert.deepEqual(jobs.research.use, { driver: "antigravity", model: "gemini-4-neon", effort: "high" });
+  assert.deepEqual(jobs.research.use, { driver: "antigravity", model: "gemini-helium", effort: "high" });
   assert.deepEqual(jobs.reviewers.use, { driver: "claudeAgent", model: "claude-opus-5-5", effort: "high" });
   assert.deepEqual(jobs["teammate-prep"].use, { driver: "claudeAgent", model: "claude-opus-5-5", effort: "high" });
   assert.equal(aliases.sonnet.model, "claude-sonnet-5-5");
@@ -125,7 +125,7 @@ test("each short name routes to exactly one alias", () => {
   assert.equal(new Set(names).size, names.length);
 });
 
-test("Neon and Gemini route to Antigravity, and a named effort uses the provider's option", () => {
+test("Neon, Helium and Gemini route to Antigravity, a model id takes its alias's effort, and a named effort uses the provider's option", () => {
   for (const name of ["neon", "Gemini", "antigravity", "gemini-4-carbon"]) {
     assert.equal(route(name, undefined, config).delegate_task.target.providerInstanceId, "antigravity", name);
   }
@@ -134,6 +134,13 @@ test("Neon and Gemini route to Antigravity, and a named effort uses the provider
     model: "gemini-4-neon",
     options: [{ id: "thought_level", value: "xhigh" }],
   });
+  for (const name of ["helium", "gemini-helium"]) {
+    assert.deepEqual(route(name, undefined, config).delegate_task.target, {
+      providerInstanceId: "antigravity",
+      model: "gemini-helium",
+      options: [{ id: "thought_level", value: "high" }],
+    }, name);
+  }
   for (const name of ["codex", "gpt"]) assert.equal(route(name, undefined, config).delegate_task.target.model, "gpt-6.3-astra", name);
   assert.equal(route("sol", undefined, config).delegate_task.target.model, "gpt-6.1-sol");
 });
