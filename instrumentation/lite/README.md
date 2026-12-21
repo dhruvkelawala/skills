@@ -64,3 +64,38 @@ node instrumentation/lite/measure.mjs "/Volumes/SumoDeus NVMe/langfuse-lite/lite
 After installing the pinned dependency, run `node --test instrumentation/lite/smoke.mjs` to exercise the actual CLI on an ephemeral port. Two 501 model probes are expected. The standard `cd instrumentation && node --test` suite also works without the npm package.
 
 Use a separate directory and port for verification, for example `node instrumentation/lite/run.mjs serve "/Volumes/SumoDeus NVMe/langfuse-lite-staging" 43307`. Use a fresh private config and outbox there, with the staging endpoint and database path. Keep the source T3 database read-only. Stop the staging process before removing only the temporary directory.
+
+## Dashboard
+
+`dashboard.mjs` serves a read-only page of spend, tokens, lineage trees, compactions, API errors and friction (tool errors, thrashing, grinding, polling and multi-compaction turns). It needs only Node 22.13+ and no npm packages. Run it in the foreground against the live database:
+
+```sh
+node instrumentation/lite/dashboard.mjs serve "$HOME/.local/share/langfuse-lite/lite.db"
+```
+
+It prints `http://127.0.0.1:3308`. Pass a port after the path to change it, or `0` for a free port. Stop it with Ctrl-C.
+
+The server opens lite.db with `readOnly: true`, `PRAGMA query_only = 1` and a 5-second busy timeout, and never writes to it or contacts Lite on port 3307. It listens on `127.0.0.1` only and answers 403 to any `Host` header other than `127.0.0.1` or `localhost`, which blocks DNS rebinding. It refuses a refresh `POST` from any other origin. Fonts ship in `dashboard/fonts`, so the page makes no external requests. Responses carry `X-Content-Type-Options: nosniff`, and the API also sends `Cache-Control: no-store`.
+
+The aggregator selects counters, tool and model names, timings, tokens, costs and thread metadata (title, project, branch and lineage). It never selects `input`, `output`, `status_message` or the metadata `error` key. A request without a price counts as unpriced and stays out of known spend, so the page shows `+N unpriced` instead of `$0`.
+
+A full pass over about 600k observations takes 5 to 8 seconds in a worker thread. The server builds the first snapshot at startup and keeps the latest one in memory, so `GET /` and `GET /api/dashboard` answer in under a millisecond. Until the first snapshot is ready, `/api/dashboard` returns 503 and the page shows a warming notice. Every 60 seconds the server rebuilds the snapshot if lite.db or its WAL has changed. The Refresh button in the top bar calls `POST /api/refresh`, which forces a rebuild. Concurrent refreshes share one run. A failed run keeps the previous snapshot, and the button shows "retrying". `GET /api/status` reports the snapshot time, build duration and last error.
+
+To run it at login, install the LaunchAgent template from a permanent checkout. Check that port 3308 is free first.
+
+```sh
+lsof -nP -iTCP:3308 -sTCP:LISTEN
+label=com.sumodeus.langfuse-lite-dashboard
+plist="$HOME/Library/LaunchAgents/$label.plist"
+test ! -e "$plist" &&
+  cp "instrumentation/lite/$label.plist" "$plist" &&
+  plutil -replace ProgramArguments.0 -string "$(node -p process.execPath)" "$plist" &&
+  plutil -replace ProgramArguments.1 -string "$PWD/instrumentation/lite/dashboard.mjs" "$plist" &&
+  plutil -lint "$plist" &&
+  launchctl bootstrap "gui/$(id -u)" "$plist"
+lsof -nP -iTCP:3308 -sTCP:LISTEN
+```
+
+Verify that only `127.0.0.1:3308` is listening, then open `http://127.0.0.1:3308`. Unload it with `launchctl bootout "gui/$(id -u)/com.sumodeus.langfuse-lite-dashboard"`. Unloading it does not affect Lite or the database.
+
+The page accepts `view=friction`, `theme=light|dark`, `range=24h|7d|14d|30d`, `rt=claude|codex|antigravity`, `filter=err|grind|poll|multi|cache` and `open=1`. `cd instrumentation && node --test` covers the dashboard with a seeded database. That test plants canary strings in content columns and asserts they never reach the page or API. The Atkinson Hyperlegible fonts are under the SIL Open Font License 1.1.

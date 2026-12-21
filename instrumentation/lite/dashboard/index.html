@@ -1,0 +1,1209 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>langfuse-lite · agent telemetry</title>
+<script>
+// Apply ?theme before first paint so the export never flashes the wrong scheme.
+(() => { const t = new URLSearchParams(location.search).get('theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/AtkinsonNext-latin.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; src: url("/fonts/AtkinsonMono-latin.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+
+/* ---------- tokens ---------- */
+:root {
+  color-scheme: light;
+  /* Sumo Ultraviolet, light (T3 Code uv-temple-cat variants.light), no background art */
+  --paper: #f8f6fc; --sheet: #ffffff; --wash: #f1edf7; --wash-2: #eee5f7;
+  --ink: #271b35; --ink-2: #5e4d6b; --ink-3: #756282;
+  --rule: #ddd3e9; --rule-2: #9983ae;
+  --shell: #271b35; --shell-ink: #f8f6fc; --shell-ink-2: #c9beda; --shell-ctl: rgba(248,246,252,.10); --shell-hover: rgba(248,246,252,.16); --shell-rule: rgba(248,246,252,.18);
+  --accent: #7c36bd; --accent-wash: #eee0fa; --shell-accent: #b974ff; --shell-accent-ink: #160d22; --live: #65f2c2;
+  --focus: #7c36bd;
+  --crit: #b72957; --crit-wash: #fce8ef;
+  --ok: #0e7f63;
+  --unpriced: #7a4e00; --unpriced-wash: #fff2d7;
+  --band: #d9cceb; --track: #eee8f5;
+  --s-claude: #d9692e; --s-codex: #2f5fd0; --s-ag: #27a37f;
+  --spend: #5e4d6b; --err: #b72957;
+  --shadow: 30,16,48;
+
+  --f-ui: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --f-id: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --t-11: .75rem; --t-12: .75rem; --t-13: .8125rem; --t-14: .875rem; --t-16: 1rem; --t-18: 1.125rem; --t-20: 1.25rem; --t-28: 1.75rem;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+  --r-1: 4px; --r-2: 6px; --r-3: 10px;
+  --ease-out: cubic-bezier(.23,1,.32,1);
+  --gutter: 32px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* Sumo Ultraviolet, dark (T3 Code uv-temple-cat), no background art */
+  --paper: #181523; --sheet: #211a32; --wash: #2c213b; --wash-2: #312543;
+  --ink: #ece9f2; --ink-2: #b3a3c6; --ink-3: #a59ab5;
+  --rule: #3a2d4f; --rule-2: #77628f;
+  --shell: #1e182a; --shell-ink: #ece9f2; --shell-ink-2: #b3a3c6; --shell-ctl: #2f233e; --shell-hover: #402c59; --shell-rule: #43335a;
+  --accent: #b974ff; --accent-wash: #442866; --shell-accent: #b974ff; --shell-accent-ink: #160d22; --live: #65f2c2;
+  --focus: #b974ff;
+  --crit: #ff668f; --crit-wash: #4a1e37;
+  --ok: #65f2c2;
+  --unpriced: #ffc857; --unpriced-wash: #433016;
+  --band: #3d2e54; --track: #2a2139;
+  --s-claude: #f39a4e; --s-codex: #7c9bff; --s-ag: #65f2c2;
+  --spend: #8e80a3; --err: #ff668f;
+  --shadow: 0,0,0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    /* Sumo Ultraviolet, dark */
+    --paper: #181523; --sheet: #211a32; --wash: #2c213b; --wash-2: #312543;
+    --ink: #ece9f2; --ink-2: #b3a3c6; --ink-3: #a59ab5;
+    --rule: #3a2d4f; --rule-2: #77628f;
+    --shell: #1e182a; --shell-ink: #ece9f2; --shell-ink-2: #b3a3c6; --shell-ctl: #2f233e; --shell-hover: #402c59; --shell-rule: #43335a;
+    --accent: #b974ff; --accent-wash: #442866; --shell-accent: #b974ff; --shell-accent-ink: #160d22; --live: #65f2c2;
+    --focus: #b974ff;
+    --crit: #ff668f; --crit-wash: #4a1e37;
+    --ok: #65f2c2;
+    --unpriced: #ffc857; --unpriced-wash: #433016;
+    --band: #3d2e54; --track: #2a2139;
+    --s-claude: #f39a4e; --s-codex: #7c9bff; --s-ag: #65f2c2;
+    --spend: #8e80a3; --err: #ff668f;
+    --shadow: 0,0,0;
+  }
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 var(--t-14)/1.45 var(--f-ui); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--accent-wash); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-1); }
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.id { font-family: var(--f-id); font-size: .92em; letter-spacing: -.01em; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--ink-2); }
+.faint { color: var(--ink-3); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wrap { max-width: 1504px; margin: 0 auto; padding: 0 var(--gutter); }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.nw { white-space: nowrap; }
+
+/* ---------- shell ---------- */
+.shell { background: var(--shell); color: var(--shell-ink); }
+.shell .wrap { display: flex; align-items: center; gap: var(--sp-5); min-height: 60px; }
+.mark { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; margin-right: auto; }
+.mark b { font-size: var(--t-16); font-weight: 700; letter-spacing: -.01em; }
+.mark span { font-size: var(--t-13); color: var(--shell-ink-2); }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--shell-ctl); border-radius: var(--r-2); }
+.seg button { border: 0; background: none; padding: 5px 11px; border-radius: 4px; font-size: var(--t-13); font-weight: 500; color: var(--shell-ink-2); cursor: pointer; white-space: nowrap; transition: background-color 150ms ease, color 150ms ease, transform 120ms var(--ease-out); }
+.seg button[aria-pressed="true"] { background: var(--shell-accent); color: var(--shell-accent-ink); font-weight: 650; }
+.seg button:active { transform: scale(.97); }
+@media (hover:hover) and (pointer:fine) { .seg button:not([aria-pressed="true"]):hover { color: var(--shell-ink); background: var(--shell-hover); } }
+.seg button:focus-visible { outline-color: var(--shell-ink); }
+.filters { display: flex; gap: var(--sp-3); align-items: center; }
+.ssel { font-size: var(--t-13); font-weight: 500; color: var(--shell-ink); background-color: var(--shell-ctl); border: 0; border-radius: var(--r-2); padding: 7px 28px 7px 11px; max-width: 200px; appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--shell-ink-2) 50%), linear-gradient(135deg, var(--shell-ink-2) 50%, transparent 50%); background-position: calc(100% - 14px) 52%, calc(100% - 10px) 52%; background-size: 4px 4px; background-repeat: no-repeat; transition: background-color 150ms ease; }
+.ssel:focus-visible { outline-color: var(--shell-ink); }
+.ssel option { background: var(--sheet); color: var(--ink); }
+@media (hover:hover) and (pointer:fine) { .ssel:hover { background-color: var(--shell-hover); } }
+.db { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 10px; border: 1px solid var(--shell-rule); border-radius: 999px; font-size: var(--t-12); color: var(--shell-ink-2); white-space: nowrap; }
+.db .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 22%, transparent); }
+.db b { color: var(--shell-ink); font-weight: 600; }
+.db i { font-style: normal; opacity: .5; }
+.acts { display: flex; align-items: center; gap: 4px; }
+.snapbtn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 10px; border: 1px solid var(--shell-rule); border-radius: 999px; background: none; color: var(--shell-ink-2); font-size: var(--t-12); white-space: nowrap; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 150ms ease, color 150ms ease; }
+.snapbtn b { color: var(--shell-ink); font-weight: 600; }
+.snapbtn:active { transform: scale(.97); }
+.snapbtn:focus-visible { outline-color: var(--shell-ink); }
+.snapbtn[aria-busy="true"] svg { animation: spin 900ms linear infinite; }
+.snapbtn.stale .lbl::after { content: " · retrying"; color: var(--shell-ink); }
+@media (hover:hover) and (pointer:fine) { .snapbtn:hover { background: var(--shell-hover); color: var(--shell-ink); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--r-2); background: none; color: var(--shell-ink-2); cursor: pointer; transition: transform 120ms var(--ease-out), background-color 150ms ease; }
+.icon-btn:active { transform: scale(.95); }
+@media (hover:hover) and (pointer:fine) { .icon-btn:hover { background: var(--shell-hover); color: var(--shell-ink); } }
+
+/* ---------- report header + view switch ---------- */
+.rhead { border-bottom: 1px solid var(--rule); background: var(--paper); }
+.rhead .wrap { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 28px; font-size: var(--t-13); }
+.views { display: flex; gap: 22px; }
+.views button { position: relative; border: 0; background: none; padding: 14px 0 12px; font-size: var(--t-18); font-weight: 700; letter-spacing: -.01em; color: var(--ink-3); cursor: pointer; display: inline-flex; align-items: baseline; gap: 8px; transition: color 150ms ease; }
+.views button::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--accent); border-radius: 2px 2px 0 0; transform: scaleX(0); transform-origin: left; transition: transform 220ms var(--ease-out); }
+.views button[aria-selected="true"] { color: var(--ink); }
+.views button[aria-selected="true"]::after { transform: scaleX(1); }
+.views button:active { transform: scale(.97); }
+@media (hover:hover) and (pointer:fine) { .views button:not([aria-selected="true"]):hover { color: var(--ink-2); } }
+.views .chip { font-size: var(--t-12); letter-spacing: 0; transform: translateY(-1px); }
+.rmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: 0 0 0 auto; padding: 12px 0; }
+.rmeta dt { display: inline; color: var(--ink-3); }
+.rmeta dd { display: inline; margin: 0 0 0 6px; color: var(--ink); }
+
+/* ---------- section titles ---------- */
+section { padding-top: var(--sp-6); }
+.sh { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; margin-bottom: var(--sp-3); }
+.sh h2 { margin: 0; font-size: var(--t-18); font-weight: 700; letter-spacing: -.01em; }
+.sh p { margin: 0; font-size: var(--t-13); color: var(--ink-2); }
+.sh .tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+
+/* ---------- chips & flags ---------- */
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: var(--r-1); font-size: var(--t-12); font-weight: 650; line-height: 1.5; white-space: nowrap; }
+.chip.unpriced { color: var(--unpriced); background: var(--unpriced-wash); }
+.chip.high { color: var(--crit); background: var(--crit-wash); }
+.chip.quiet { color: var(--ink-2); background: var(--wash); font-weight: 500; }
+.chip.quiet b { color: var(--ink); font-weight: 650; }
+.rt { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rt::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; }
+.rt.claude, .c-claude { --c: var(--s-claude); } .rt.codex, .c-codex { --c: var(--s-codex); } .rt.ag, .c-ag { --c: var(--s-ag); }
+.badge { font-size: var(--t-11); padding: 0 5px; border: 1px solid var(--rule-2); border-radius: 3px; color: var(--ink-2); white-space: nowrap; line-height: 1.45; }
+
+/* ---------- results strip ---------- */
+.results { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0,1fr)); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); }
+.res { padding: 14px 20px 16px; border-left: 1px solid var(--rule); display: grid; grid-template-rows: auto auto 1fr auto; gap: 4px; min-width: 0; }
+.res:first-child { border-left: 0; padding-left: 0; }
+.res h3 { margin: 0; font-size: var(--t-13); font-weight: 600; color: var(--ink-2); }
+.res .v { font-size: var(--t-28); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; }
+.res .v small { font-size: var(--t-14); font-weight: 500; color: var(--ink-2); letter-spacing: 0; margin-left: 2px; }
+.res .split { font-size: var(--t-12); color: var(--ink-2); line-height: 1.55; text-wrap: pretty; }
+.res .split b { color: var(--ink); font-weight: 600; }
+.res .split .rt + .rt { margin-left: 6px; }
+.res.flagged h3 { color: var(--crit); }
+.ref { margin-top: 10px; padding-top: 10px; border-top: 1px dotted var(--rule-2); font-size: var(--t-12); color: var(--ink-2); }
+.ref .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 8px; min-height: 20px; }
+.ref .row > *, .ref .lim > * { white-space: nowrap; }
+.ref .row b { color: var(--ink); font-weight: 650; }
+.ref .bar { position: relative; height: 10px; margin: 6px 0 4px; background: var(--track); border-radius: 2px; }
+.ref .bar .band { position: absolute; top: 0; bottom: 0; background: var(--band); border-radius: 2px; }
+.ref .bar .tick { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: var(--ink); border-radius: 2px; box-shadow: 0 0 0 2px var(--paper); transition: left 320ms var(--ease-out); }
+.res.flagged .ref .tick { background: var(--crit); }
+.ref .lim { display: flex; flex-wrap: wrap; gap: 0 8px; justify-content: space-between; color: var(--ink-3); font-size: var(--t-11); }
+.inrange { color: var(--ink-3); font-weight: 500; }
+/* compaction distribution in the ref slot */
+.dist { display: flex; height: 10px; gap: 2px; margin: 6px 0 4px; }
+.dist i { display: block; height: 100%; background: var(--ink-2); border-radius: 2px; min-width: 3px; }
+.dist i.lo { background: var(--band); }
+
+/* ---------- layout rows ---------- */
+.split2 { display: grid; grid-template-columns: minmax(0,7fr) minmax(0,5fr); gap: var(--sp-6); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--t-12); color: var(--ink-2); }
+
+/* chart */
+.chart { position: relative; border-top: 2px solid var(--ink); border-radius: 0; }
+.chart:focus-visible { outline-offset: 4px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--f-ui); font-variant-numeric: tabular-nums; }
+.tip { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; min-width: 200px; padding: 10px 12px; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule-2); border-radius: var(--r-2); box-shadow: 0 6px 20px -6px rgba(var(--shadow),.28); font-size: var(--t-12); opacity: 0; transform: translateY(4px); transition: opacity 120ms ease, transform 160ms var(--ease-out); }
+.tip.on { opacity: 1; transform: none; }
+.tip h4 { margin: 0 0 6px; font-size: var(--t-13); }
+.tip dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; }
+.tip dd { margin: 0; text-align: right; font-weight: 600; }
+details.tbl { margin-top: var(--sp-3); font-size: var(--t-13); }
+details.tbl summary { cursor: pointer; color: var(--ink-2); width: max-content; }
+details.tbl .scroll { max-height: 240px; overflow: auto; margin-top: var(--sp-2); border: 1px solid var(--rule); border-radius: var(--r-2); }
+details.tbl table td:first-child, details.tbl table th:first-child { padding-left: 10px; }
+
+/* tables */
+table { width: 100%; border-collapse: collapse; font-size: var(--t-13); }
+thead th { position: sticky; top: 0; background: var(--paper); text-align: right; font-weight: 600; color: var(--ink-2); font-size: var(--t-12); padding: 8px 10px; border-bottom: 1px solid var(--rule-2); white-space: nowrap; }
+thead th:first-child { text-align: left; padding-left: 0; }
+tbody td { padding: 10px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; white-space: nowrap; }
+tbody td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+tfoot td { padding: 10px; text-align: right; font-weight: 650; border-top: 2px solid var(--ink); white-space: nowrap; vertical-align: top; }
+tfoot td:first-child { text-align: left; padding-left: 0; }
+td .sub { display: block; font-size: var(--t-12); color: var(--ink-2); font-weight: 400; margin-top: 2px; }
+td .sub .chip { margin-top: 2px; }
+.ruled { border-top: 2px solid var(--ink); }
+.ruled thead th { background: transparent; }
+.share { display: block; height: 3px; margin-top: 6px; background: var(--track); border-radius: 2px; overflow: hidden; }
+.share i { display: block; height: 100%; background: var(--c); border-radius: 2px; }
+.unknown { color: var(--unpriced); font-weight: 650; }
+.tempty td { color: var(--ink-2); padding: 18px 0; }
+
+/* expanders */
+.tree-title { display: grid; grid-template-columns: 24px minmax(0,1fr); column-gap: 6px; align-items: start; }
+.exp { width: 24px; height: 24px; margin-top: -2px; display: grid; place-items: center; border: 0; background: none; border-radius: var(--r-1); color: var(--ink-2); cursor: pointer; transition: transform 120ms var(--ease-out), background-color 150ms ease; }
+.exp svg { transition: transform 200ms var(--ease-out); }
+.exp[aria-expanded="true"] svg { transform: rotate(90deg); }
+.exp:active { transform: scale(.94); }
+@media (hover:hover) and (pointer:fine) { .exp:hover { background: var(--wash); color: var(--ink); } tbody tr.tree:hover td, tbody tr.child:hover td, tbody tr.hov:hover td { background: color-mix(in oklab, var(--wash) 55%, transparent); } }
+.tt { font-weight: 650; overflow-wrap: anywhere; }
+.tt.untitled { font-weight: 550; color: var(--ink-2); }
+.meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: var(--t-12); color: var(--ink-2); margin-top: 2px; }
+.meta .id { color: var(--ink-2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
+tr.child td, tr.erow td, tr.more td { background: var(--sheet); }
+tr.child .tree-title { padding-left: calc(var(--depth) * 22px); grid-template-columns: 22px minmax(0,1fr); }
+.elbow { width: 22px; height: 22px; color: var(--rule-2); }
+.elbow path { stroke: currentColor; fill: none; stroke-width: 1.5; }
+tr.child .tt { font-weight: 550; }
+tr.more td { color: var(--ink-2); font-size: var(--t-12); }
+.mstats { display: none; font-size: var(--t-12); color: var(--ink-2); margin-top: 4px; }
+/* effort split */
+.effort { padding: 2px 0 4px 30px; }
+.ebar { display: flex; gap: 2px; height: 10px; max-width: 420px; }
+.ebar i { display: block; height: 100%; background: var(--c); border-radius: 2px; min-width: 3px; }
+.ebar i.none { background: var(--rule-2); }
+.elegend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: var(--t-12); color: var(--ink-2); white-space: normal; }
+.elegend span { display: inline-flex; align-items: center; gap: 6px; }
+.elegend i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+.elegend i.none { background: var(--rule-2); }
+.elegend b { color: var(--ink); font-weight: 600; }
+.enone { margin: 0; font-size: var(--t-12); color: var(--ink-2); }
+
+/* controls on paper */
+.seg.paper { background: var(--wash); flex-wrap: wrap; }
+.seg.paper button { color: var(--ink-2); }
+.seg.paper button[aria-pressed="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 2px rgba(var(--shadow),.14); }
+.seg.paper button:focus-visible { outline-color: var(--focus); }
+.seg.paper button .n { margin-left: 5px; color: var(--ink-3); font-weight: 500; }
+.seg.paper button[aria-pressed="true"] .n { color: var(--ink-2); }
+@media (hover:hover) and (pointer:fine) { .seg.paper button:not([aria-pressed="true"]):hover { color: var(--ink); background: var(--wash-2); } .seg.paper button:not([aria-pressed="true"]):hover .n { color: var(--ink-2); } }
+select.sel, input.search { font-size: var(--t-13); color: var(--ink); background-color: var(--sheet); border: 1px solid var(--rule-2); border-radius: var(--r-2); padding: 5px 8px; }
+select.sel { padding-right: 26px; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%); background-position: calc(100% - 13px) 55%, calc(100% - 9px) 55%; background-size: 4px 4px; background-repeat: no-repeat; }
+input.search { width: 220px; padding-left: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23756282' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.25'/%3E%3Cpath d='m9.5 9.5 3 3'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 9px 50%; }
+:root[data-theme="dark"] input.search { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23a59ab5' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.25'/%3E%3Cpath d='m9.5 9.5 3 3'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) input.search { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23a59ab5' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.25'/%3E%3Cpath d='m9.5 9.5 3 3'/%3E%3C/svg%3E"); } }
+input.search::placeholder { color: var(--ink-3); }
+.btn { border: 1px solid var(--rule-2); background: var(--sheet); color: var(--ink); border-radius: var(--r-2); padding: 5px 12px; font-size: var(--t-13); font-weight: 600; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 150ms ease; }
+.btn:active { transform: scale(.97); }
+@media (hover:hover) and (pointer:fine) { .btn:hover { background: var(--wash); } }
+.below { margin-top: var(--sp-3); display: flex; gap: var(--sp-3); align-items: center; }
+
+/* health */
+.health { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--sp-6); }
+.drop { display: grid; grid-template-columns: auto 64px auto; align-items: center; gap: 8px; justify-content: end; }
+.drop .dbar { position: relative; height: 6px; background: var(--band); border-radius: 2px; }
+.drop .dbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-2); border-radius: 2px; }
+.events { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
+.events li { display: grid; grid-template-columns: 96px 76px minmax(0,1fr) auto; gap: 4px 14px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: var(--t-13); }
+.events li.none { display: block; color: var(--ink-2); }
+.events time { color: var(--ink-2); }
+.stamp { justify-self: start; font-size: var(--t-11); font-weight: 750; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border: 1.5px solid currentColor; border-radius: 3px; color: var(--crit); white-space: nowrap; }
+.events .what { min-width: 0; }
+.events .what .tt { font-weight: 600; }
+.events .thread { color: var(--ink-2); font-size: var(--t-12); text-align: right; }
+.hsum { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--t-13); margin-bottom: var(--sp-3); }
+.note { margin: var(--sp-3) 0 0; font-size: var(--t-12); color: var(--ink-3); max-width: 72ch; }
+
+/* ---------- friction ---------- */
+.fgrid { display: grid; grid-template-columns: minmax(0,7fr) minmax(0,5fr); gap: var(--sp-6); }
+.tool .tn { font-family: var(--f-id); font-size: var(--t-13); font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.tool .srv { display: block; font-size: var(--t-12); color: var(--ink-2); margin-top: 1px; }
+.hbar { display: grid; grid-template-columns: minmax(40px,1fr) auto; align-items: center; gap: 10px; min-width: 120px; }
+.hbar .tr { position: relative; height: 10px; }
+.hbar .tr i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--err); min-width: 2px; transition: width 320ms var(--ease-out); }
+.hbar .tr.rate { background: var(--track); border-radius: 2px; }
+.hbar .tr.rate i { background: var(--ink-2); }
+.hbar b { font-weight: 650; min-width: 44px; text-align: right; }
+.col-bars { width: 32%; }
+.col-meter { width: 34%; }
+.col-rate { width: 22%; }
+.flag-zero { color: var(--ink-3); }
+/* cache meter: 50% to 100% scale with the 80% threshold */
+.meter { position: relative; height: 10px; background: var(--track); border-radius: 2px; min-width: 96px; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c, var(--ink-2)); border-radius: 2px; }
+.meter i.low { background: var(--crit); }
+.meter .thr { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; box-shadow: 0 0 0 2px var(--paper); }
+.scale { position: relative; height: 16px; min-width: 96px; font-size: var(--t-11); color: var(--ink-3); font-weight: 500; }
+.scale span { position: absolute; top: 0; transform: translateX(-50%); }
+.scale span:first-child { transform: none; }
+.scale span:last-child { transform: translateX(-100%); }
+tr.grp td { padding-top: 16px; font-size: var(--t-12); font-weight: 650; color: var(--ink-2); border-bottom-color: var(--rule-2); }
+.lowv { color: var(--crit); font-weight: 650; }
+.sigs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; white-space: normal; }
+.sigs .chip.on { box-shadow: inset 0 0 0 1px var(--ink-2); }
+.col-sig { text-align: left !important; }
+.churn { display: grid; grid-template-columns: 96px minmax(0,1fr) 56px; align-items: center; gap: 6px 12px; font-size: var(--t-13); padding: 6px 0; }
+.churn .tr { height: 10px; position: relative; }
+.churn .tr i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--ink-2); min-width: 2px; }
+.churn .tr i.lo { background: var(--band); }
+.churn b { text-align: right; font-weight: 650; }
+.subh { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--t-14); font-weight: 700; }
+.honest { margin-top: var(--sp-6); padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: var(--t-12); color: var(--ink-2); }
+.honest b { color: var(--ink); font-weight: 650; }
+
+.boot { display: flex; align-items: center; gap: 10px; margin: var(--sp-6) 0 0; padding: 14px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); font-size: var(--t-14); color: var(--ink-2); }
+.boot b { color: var(--ink); font-weight: 650; }
+.boot .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); animation: pulse 1.2s var(--ease-out) infinite alternate; }
+.boot.err .dot { background: var(--crit); animation: none; }
+.boot.note .dot { background: var(--ink-3); animation: none; }
+@keyframes pulse { from { opacity: .35; } to { opacity: 1; } }
+footer { margin-top: var(--sp-7); border-top: 1px solid var(--rule); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 32px; padding-top: 16px; padding-bottom: 32px; font-size: var(--t-12); color: var(--ink-3); }
+footer b { color: var(--ink-2); font-weight: 600; }
+
+/* view panels fade in */
+.panel { animation: rise 260ms var(--ease-out); }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1280px) {
+  .results { --cols: 3 !important; }
+  .res:nth-child(3n+1) { border-left: 0; padding-left: 0; }
+  .res:nth-child(n+4) { border-top: 1px solid var(--rule); }
+  .split2, .fgrid { grid-template-columns: 1fr; }
+}
+@media (max-width: 1024px) {
+  .shell .wrap { flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; gap: 10px 16px; }
+  .filters { order: 3; width: 100%; flex-wrap: wrap; }
+  .health { grid-template-columns: 1fr; }
+  .col-tok, .col-comp, .col-last { display: none; }
+}
+@media (max-width: 720px) {
+  :root { --gutter: 16px; }
+  .mark span { display: none; }
+  .db { padding: 4px 10px 4px 8px; }
+  .db .opt, .db .lbl, .snapbtn .opt { display: none; }
+  .snapbtn { width: 32px; padding: 0; justify-content: center; border-color: transparent; }
+  .shell .wrap { gap: 10px 12px; }
+  .filters { flex-direction: column; align-items: stretch; gap: 8px; }
+  .filters .seg { display: flex; }
+  .filters .seg button { flex: 1 1 auto; padding: 6px 6px; }
+  .ssel { max-width: none; width: 100%; }
+  .rhead .wrap { flex-direction: column; gap: 0; }
+  .views { gap: 20px; }
+  .rmeta { margin: 0; padding: 0 0 12px; gap: 2px 14px; font-size: var(--t-12); }
+  .results { --cols: 2 !important; }
+  .res { padding: 12px 12px 14px; }
+  .res:nth-child(n) { border-left: 0; padding-left: 0; border-top: 0; }
+  .res:nth-child(even) { border-left: 1px solid var(--rule); padding-left: 12px; padding-right: 0; }
+  .res:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  .res:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .res .v { font-size: 1.375rem; }
+  .sh .tools { margin-left: 0; width: 100%; }
+  input.search { flex: 1 1 160px; width: auto; }
+  .col-req-m, .col-tok-m, .col-thr, .col-err-l, .col-rate, .col-mx, .col-te { display: none; }
+  .events li { grid-template-columns: minmax(0,1fr) auto; }
+  .events time { grid-column: 1; grid-row: 1; }
+  .events .stamp { grid-column: 2; grid-row: 1; justify-self: end; }
+  .events .what, .events .thread { grid-column: 1 / -1; text-align: left; }
+  td, th { padding-left: 6px !important; padding-right: 6px !important; }
+  td:first-child, th:first-child { padding-left: 0 !important; }
+  td:last-child, th:last-child { padding-right: 0 !important; }
+  .hide-m { display: none; }
+  .mstats { display: block; }
+  .meta { display: block; }
+  .meta > * { margin-right: 8px; }
+  .meta .rt { display: inline-flex; }
+  .drop { grid-template-columns: auto 36px auto; }
+  .effort { padding-left: 0; }
+  .col-bars { width: 38%; }
+  .hbar { min-width: 0; grid-template-columns: minmax(24px,1fr) auto; gap: 6px; }
+  .hbar b { min-width: 0; }
+  .churn { grid-template-columns: 84px minmax(0,1fr) 44px; }
+  .scale span:first-child, .scale span:last-child { display: none; }
+  .col-meter { width: 40%; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0ms !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></symbol>
+</svg>
+
+<header class="shell">
+  <div class="wrap">
+    <div class="mark"><b>langfuse-lite</b><span>agent telemetry</span></div>
+    <div class="filters" role="toolbar" aria-label="Filters">
+      <div class="seg" role="group" aria-label="Time range" id="range">
+        <button data-v="24h">24h</button><button data-v="7d">7d</button><button data-v="14d">14d</button><button data-v="30d">30d</button>
+      </div>
+      <div class="seg" role="group" aria-label="Runtime" id="runtime">
+        <button data-v="all">All</button><button data-v="claude">Claude</button><button data-v="codex">Codex</button><button data-v="antigravity">Antigravity</button>
+      </div>
+      <label class="sr" for="project">Project</label>
+      <select class="ssel" id="project"></select>
+    </div>
+    <div class="db" title="Read-only connection to lite.db">
+      <span class="dot" aria-hidden="true"></span>
+      <span><b>lite.db</b> <span class="opt"><span id="dbSize"></span> <i>·</i></span> <span class="lbl">last event</span> <b class="num" id="last"></b> <span class="opt"><i>·</i> UTC</span></span>
+    </div>
+    <div class="acts">
+      <button class="snapbtn" id="refresh" aria-label="Refresh snapshot"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span class="opt"><span class="lbl">Updated</span> <b class="num" id="snapAt">–</b></span></button>
+      <button class="icon-btn" id="theme" aria-label="Switch to dark theme"><svg class="i"><use href="#i-moon"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<div class="rhead">
+  <div class="wrap">
+    <h1 class="sr">langfuse-lite agent telemetry</h1>
+    <div class="views" role="tablist" aria-label="View">
+      <button role="tab" id="tab-overview" aria-controls="overview" data-v="overview">Overview</button>
+      <button role="tab" id="tab-friction" aria-controls="friction" data-v="friction">Friction <span class="chip high" id="fBadge"></span></button>
+    </div>
+    <dl class="rmeta">
+      <div><dt>Window</dt><dd class="num" id="mWin"></dd></div>
+      <div><dt>Period</dt><dd class="num" id="mPeriod"></dd></div>
+      <div><dt>Runtimes</dt><dd id="mRt"></dd></div>
+      <div><dt>Project</dt><dd id="mProj"></dd></div>
+    </dl>
+  </div>
+</div>
+
+<main class="wrap">
+  <p class="boot" id="boot" role="status"><span class="dot" aria-hidden="true"></span><span id="bootMsg"><b>Warming the snapshot.</b> Reading lite.db read-only, which takes a few seconds on first start.</span></p>
+  <!-- ================= OVERVIEW ================= -->
+  <div id="overview" role="tabpanel" aria-labelledby="tab-overview" class="panel" hidden>
+    <section aria-labelledby="h-results">
+      <div class="sh"><h2 id="h-results">Results</h2><p>Window totals. Each bar sets the last 24 hours against the normal day.</p></div>
+      <div class="results" id="oKpis"></div>
+    </section>
+
+    <div class="split2">
+      <section aria-labelledby="h-trend">
+        <div class="sh"><h2 id="h-trend" data-bucket>Daily activity</h2><div class="legend" id="oLegend"></div></div>
+        <div class="chart" id="oChart" tabindex="0" aria-describedby="oChartHelp"><div class="tip" id="oTip" role="status"></div></div>
+        <p class="sr" id="oChartHelp">Use left and right arrow keys to read each bar.</p>
+        <details class="tbl"><summary>Show as table</summary><div class="scroll"><table id="oTable"></table></div></details>
+      </section>
+
+      <section aria-labelledby="h-models">
+        <div class="sh"><h2 id="h-models">Models</h2><p>By requests. Open a row for its effort split.</p></div>
+        <table class="ruled" id="models">
+          <thead><tr>
+            <th scope="col">Model</th>
+            <th scope="col" class="col-req-m">Requests</th>
+            <th scope="col" class="col-tok-m">Tokens</th>
+            <th scope="col">Known cost</th>
+            <th scope="col" class="hide-m">Cache hit</th>
+          </tr></thead>
+          <tbody id="mBody"></tbody>
+          <tfoot id="mFoot"></tfoot>
+        </table>
+        <div class="below" id="mMore"></div>
+      </section>
+    </div>
+
+    <section aria-labelledby="h-lineage">
+      <div class="sh">
+        <h2 id="h-lineage">Lineage</h2>
+        <p>A root thread and every thread it launched or delegated.</p>
+        <div class="tools">
+          <label class="sr" for="q">Search trees</label>
+          <input class="search" id="q" type="search" placeholder="Search title, project, branch" autocomplete="off">
+          <label class="sr" for="sortby">Sort by</label>
+          <select class="sel" id="sortby"><option value="cost">Known cost</option><option value="req">Requests</option><option value="tok">Tokens</option><option value="comp">Compactions</option><option value="last">Last active</option></select>
+        </div>
+      </div>
+      <table class="ruled lineage">
+        <thead><tr>
+          <th scope="col">Tree <span class="faint" id="tCount" style="font-weight:500"></span></th>
+          <th scope="col" class="col-thr">Threads</th>
+          <th scope="col" class="col-req-m">Requests</th>
+          <th scope="col" class="col-tok">Tokens</th>
+          <th scope="col">Known cost</th>
+          <th scope="col" class="col-comp">Compactions</th>
+          <th scope="col" class="col-last">Last active</th>
+        </tr></thead>
+        <tbody id="trees"></tbody>
+      </table>
+      <div class="below" id="tMore"></div>
+    </section>
+
+    <div class="health">
+      <section aria-labelledby="h-comp">
+        <div class="sh"><h2 id="h-comp">Compactions</h2><p>Threads that compact most</p></div>
+        <table class="ruled">
+          <thead><tr><th scope="col">Thread</th><th scope="col" class="hide-m">Auto · manual</th><th scope="col">Context before → after</th></tr></thead>
+          <tbody id="comps"></tbody>
+        </table>
+        <p class="note">Compaction summary requests carry no usage in Claude or Codex, so their cost is missing everywhere.</p>
+      </section>
+      <section aria-labelledby="h-err">
+        <div class="sh"><h2 id="h-err">Errors and failed runs</h2><p>Newest first</p></div>
+        <div class="hsum" id="hsum"></div>
+        <ul class="events" id="events"></ul>
+      </section>
+    </div>
+  </div>
+
+  <!-- ================= FRICTION ================= -->
+  <div id="friction" role="tabpanel" aria-labelledby="tab-friction" class="panel" hidden>
+    <section aria-labelledby="h-fk">
+      <div class="sh"><h2 id="h-fk">Where agents struggle</h2><p>A turn is one run in lite.db. Bars set the last 24 hours against the normal day.</p></div>
+      <div class="results" id="fKpis" style="--cols:5"></div>
+    </section>
+
+    <div class="fgrid">
+      <section aria-labelledby="h-tools">
+        <div class="sh"><h2 id="h-tools">Failing tools</h2><p>Error count and failure rate, each on its own scale</p></div>
+        <table class="ruled tools-t">
+          <thead><tr><th scope="col">Tool</th><th scope="col" class="col-bars">Errors</th><th scope="col" class="col-rate">Failure rate</th><th scope="col" class="col-te">Calls</th></tr></thead>
+          <tbody id="tBody"></tbody>
+        </table>
+        <p class="note" id="agNote"></p>
+      </section>
+
+      <section aria-labelledby="h-cache">
+        <div class="sh"><h2 id="h-cache">Prompt cache and context</h2><p>Cache hit = cache reads over all input-side tokens</p></div>
+        <table class="ruled">
+          <thead><tr><th scope="col">Runtime · model</th><th scope="col" class="col-meter"><span class="sr">Cache hit meter</span><div class="scale" aria-hidden="true"><span style="left:0">50%</span><span style="left:60%">80%</span><span style="left:100%">100%</span></div></th><th scope="col">Hit</th><th scope="col" class="hide-m">Uncached</th></tr></thead>
+          <tbody id="cBody"></tbody>
+        </table>
+        <p class="note" id="cNote"></p>
+        <h3 class="subh">Compaction churn</h3>
+        <div id="churn"></div>
+      </section>
+    </div>
+
+    <section aria-labelledby="h-st">
+      <div class="sh">
+        <h2 id="h-st">Struggling threads</h2>
+        <p>Whole-thread counts, for threads active in the window</p>
+        <div class="tools"><div class="seg paper" role="group" aria-label="Friction type" id="fFilter"></div></div>
+      </div>
+      <table class="ruled">
+        <thead><tr>
+          <th scope="col">Thread</th>
+          <th scope="col" class="col-sig hide-m">Signals</th>
+          <th scope="col" class="col-te">Tool errors</th>
+          <th scope="col" class="col-mx">Peak calls / turn</th>
+          <th scope="col">Known cost</th>
+        </tr></thead>
+        <tbody id="sBody"></tbody>
+      </table>
+      <div class="below" id="sMore"></div>
+    </section>
+
+    <p class="honest"><b>What lite.db can't tell us.</b> It keeps no error text, prompts or transcripts, and no GitHub PR or CI outcomes, so friction here comes only from span levels, names and counts.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span><b>Read-only.</b> Opens lite.db with query_only on. Nothing here can change telemetry.</span>
+    <span><b>No content.</b> Counters, names, timings, tokens and costs. Never prompts, replies or tool input or output.</span>
+    <span><b>Prices.</b> A request with no price counts as unpriced, never as $0.</span>
+    <span id="fSnap"></span>
+  </div>
+</footer>
+
+<script>
+(() => {
+// D is the latest snapshot from /api/dashboard. load() swaps it in when the server refreshes.
+let D = null, F = null, RTS = [], LAST = 0, FIRST = 0, H0 = 0, NORM_FROM = 0;
+const $ = (s, r = document) => r.querySelector(s);
+const C = { req: 5, cost: 6, unp: 7, in: 8, out: 9, cr: 10, cw: 11, err: 12, comp: 13, ca: 14, cm: 15, pre: 16, post: 17 };
+const RT_DEFS = [['claude', 'Claude', 'claude'], ['codex', 'Codex', 'codex'], ['antigravity', 'Antigravity', 'ag']];
+const rtId = id => RTS.find(r => r.id === id), rtKey = k => RTS.find(r => r.key === k);
+const RANGE_KEYS = ['24h', '7d', '14d', '30d'];
+const rangeOf = k => k === '24h' ? { h: true, from: LAST - 1, label: 'Last 24 hours' }
+  : k === '7d' ? { from: LAST - 6, label: 'Last 7 days' }
+  : k === '14d' ? { from: LAST - 13, label: 'Last 14 days' }
+  : { from: Math.max(FIRST, LAST - 30), label: 'Last 30 days' };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const EFF_ORDER = ['xhigh', 'high', 'medium', 'low', 'persistent', ''];
+const EFF_OP = { xhigh: 1, high: .78, medium: .58, low: .42, persistent: .3, '': 1 };
+
+const P = new URLSearchParams(location.search);
+const state = {
+  view: P.get('view') === 'friction' ? 'friction' : 'overview',
+  range: RANGE_KEYS.includes(P.get('range')) ? P.get('range') : '30d',
+  rt: RT_DEFS.some(r => r[0] === P.get('rt')) ? P.get('rt') : 'all', proj: 'all',
+  q: '', sort: 'cost', tLimit: 8, mAll: false, openM: new Set(), openT: new Set(),
+  fType: P.get('filter') || 'all', sLimit: 12
+};
+
+/* ---------- format ---------- */
+const int = n => Math.round(n).toLocaleString('en-GB');
+const compact = n => { const a = Math.abs(n); if (a >= 1e9) return +(n / 1e9).toFixed(a >= 1e10 ? 1 : 2) + 'B'; if (a >= 1e6) return +(n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M'; if (a >= 1e4) return +(n / 1e3).toFixed(1) + 'k'; return int(n); };
+const usd = n => n >= 1000 ? '$' + int(n) : '$' + n.toFixed(2);
+const usdAxis = n => n >= 1000 ? '$' + +(n / 1000).toFixed(1) + 'k' : '$' + int(n);
+const pct = (f, d = 1) => f > 0 && f < .001 ? '<0.1%' : (f * 100).toFixed(d) + '%';
+const dayLabel = i => { const [, m, d] = D.days[i].split('-'); return +d + ' ' + MON[+m - 1]; };
+const hhmm = t => { const d = new Date(t); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+const dateTime = t => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + hhmm(t); };
+const lastLabel = i => i === LAST ? 'Today' : i === LAST - 1 ? 'Yesterday' : dayLabel(i);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const plural = (n, one, many) => int(n) + ' ' + (n === 1 ? one : many);
+const rtSpan = key => { const r = rtKey(key); return r ? `<span class="rt ${r.cls}">${r.name}</span>` : `<span class="faint">${esc(key || 'unknown')}</span>`; };
+const titleHtml = (title, id, rt) => title ? `<span class="tt">${esc(title)}</span>` : `<span class="tt untitled">Untitled <span class="id">${esc(rt || '')}:${esc(id)}</span></span>`;
+const costCell = (cost, unp) => !cost && unp
+  ? `<span class="unknown">Unpriced</span><span class="sub">${int(unp)} requests, no price</span>`
+  : `${usd(cost || 0)}${unp ? `<span class="sub"><span class="chip unpriced">+${int(unp)} unpriced</span></span>` : ''}`;
+const chev = `<svg class="i"><use href="#i-chev"/></svg>`;
+
+/* ---------- filters ---------- */
+const rtOk = id => state.rt === 'all' || id === rtKey(state.rt)?.id;
+const rtKeyOk = k => state.rt === 'all' || k === state.rt;
+const projOk = id => state.proj === 'all' || id === +state.proj;
+const projName = () => state.proj === 'all' ? null : D.dims.proj[+state.proj];
+const projNameOk = p => state.proj === 'all' || (p || '') === projName();
+const activeRts = () => RTS.filter(r => rtOk(r.id));
+const R = () => rangeOf(state.range);
+const inR = (di, h) => R().h ? h === 1 : di >= R().from;
+const inRDay = (di, h) => R().h ? !!h : di >= R().from;
+// normal day: 10th to 90th percentile of full days in the 30 days before today
+function normal(series) {
+  const v = series.slice(NORM_FROM, LAST).slice().sort((a, b) => a - b);
+  if (!v.length) return [0, 0];
+  const q = p => { const i = (v.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return v[lo] + (v[hi] - v[lo]) * (i - lo); };
+  return [q(.1), q(.9)];
+}
+
+/* ---------- overview data ---------- */
+function computeO() {
+  const r = R(), hourly = !!r.h, n = hourly ? 24 : LAST - r.from + 1, from = hourly ? 0 : r.from;
+  const B = Array.from({ length: n }, (_, i) => ({ idx: from + i, req: {}, cost: 0, unp: 0, err: 0 }));
+  const tot = { req: 0, cost: 0, unp: 0, in: 0, out: 0, cr: 0, cw: 0, err: 0, comp: 0, ca: 0, cm: 0, pre: 0, post: 0 };
+  const byRt = {}, models = new Map();
+  const day = { req: Array(D.days.length).fill(0), cost: Array(D.days.length).fill(0), tok: Array(D.days.length).fill(0), comp: Array(D.days.length).fill(0), err: Array(D.days.length).fill(0), unp: Array(D.days.length).fill(0), thr: Array(D.days.length).fill(0) };
+  const h24 = { req: 0, cost: 0, tok: 0, comp: 0, err: 0, unp: 0, thr: 0 };
+  for (const x of D.cube) {
+    if (!rtOk(x[1]) || !projOk(x[2])) continue;
+    const tok = x[C.in] + x[C.out] + x[C.cr] + x[C.cw], cost = x[C.cost] / 100;
+    day.req[x[0]] += x[C.req]; day.cost[x[0]] += cost; day.tok[x[0]] += tok; day.comp[x[0]] += x[C.comp]; day.err[x[0]] += x[C.err]; day.unp[x[0]] += x[C.unp];
+    if (hourly || x[0] < from) continue;
+    const b = B[x[0] - from];
+    b.req[x[1]] = (b.req[x[1]] || 0) + x[C.req]; b.cost += cost; b.unp += x[C.unp]; b.err += x[C.err];
+    addTot(x, tok, cost);
+  }
+  for (const x of D.hcube) {
+    if (!rtOk(x[1]) || !projOk(x[2])) continue;
+    const tok = x[C.in] + x[C.out] + x[C.cr] + x[C.cw], cost = x[C.cost] / 100;
+    h24.req += x[C.req]; h24.cost += cost; h24.tok += tok; h24.comp += x[C.comp]; h24.err += x[C.err]; h24.unp += x[C.unp];
+    if (!hourly) continue;
+    const b = B[x[0]]; if (!b) continue;
+    b.req[x[1]] = (b.req[x[1]] || 0) + x[C.req]; b.cost += cost; b.unp += x[C.unp]; b.err += x[C.err];
+    addTot(x, tok, cost);
+  }
+  function addTot(x, tok, cost) {
+    tot.req += x[C.req]; tot.cost += cost; tot.unp += x[C.unp]; tot.in += x[C.in]; tot.out += x[C.out]; tot.cr += x[C.cr]; tot.cw += x[C.cw];
+    tot.err += x[C.err]; tot.comp += x[C.comp]; tot.ca += x[C.ca]; tot.cm += x[C.cm]; tot.pre += x[C.pre]; tot.post += x[C.post];
+    const rt = byRt[x[1]] || (byRt[x[1]] = { req: 0, cost: 0, unp: 0, in: 0, cr: 0, cw: 0 });
+    rt.req += x[C.req]; rt.cost += cost; rt.unp += x[C.unp]; rt.in += x[C.in]; rt.cr += x[C.cr]; rt.cw += x[C.cw];
+    if (x[C.req] || x[C.unp]) {
+      const m = models.get(x[3]) || { id: x[3], name: D.dims.model[x[3]] || 'unlabelled', req: 0, cost: 0, unp: 0, tok: 0, in: 0, cr: 0, cw: 0, rts: {}, eff: {} };
+      m.req += x[C.req]; m.cost += cost; m.unp += x[C.unp]; m.tok += tok; m.in += x[C.in]; m.cr += x[C.cr]; m.cw += x[C.cw];
+      m.rts[x[1]] = (m.rts[x[1]] || 0) + x[C.req];
+      const en = D.dims.effort[x[4]] || '';
+      m.eff[en] = (m.eff[en] || 0) + x[C.req];
+      models.set(x[3], m);
+    }
+  }
+  for (const m of models.values()) m.rt = +Object.entries(m.rts).sort((a, b) => b[1] - a[1])[0][0];
+  let threads = 0, thr24 = 0;
+  for (const s of D.sessions) {
+    if (!rtOk(s[0]) || !projOk(s[1])) continue;
+    for (let d = s[2]; d <= s[3]; d++) day.thr[d]++;
+    if (s[5]) thr24++;
+    if (hourly ? s[5] : s[3] >= from) threads++;
+  }
+  h24.thr = thr24;
+  return { hourly, from, n, B, tot, byRt, models: [...models.values()], threads, day, h24 };
+}
+
+/* ---------- reference bar ---------- */
+function refBlock(v, series, { fmt = int, unit = '/ day', flagHigh = true, extra = '' } = {}) {
+  const [lo, hi] = normal(series);
+  const max = Math.max(v, hi, ...series.slice(NORM_FROM, LAST), 1) * 1.08;
+  const high = flagHigh && v > hi && v > 0, low = v < lo;
+  const status = high ? `<span class="chip high">Above normal</span>` : low ? `<span class="chip quiet">Below normal</span>` : `<span class="inrange">In range</span>`;
+  const range = hi === lo ? `${fmt(lo)}` : `${fmt(lo)}–${fmt(hi)}`;
+  return { high, html: `<div class="ref">
+    <div class="row"><span>Last 24h <b class="num">${fmt(v)}</b></span>${status}</div>
+    <div class="bar" role="img" aria-label="Last 24 hours ${fmt(v)}, normal day ${range}"><span class="band" style="left:${lo / max * 100}%;width:${Math.max(.6, (hi - lo) / max * 100)}%"></span><span class="tick" style="left:${Math.min(v / max * 100, 100)}%"></span></div>
+    <div class="lim"><span>Normal ${range} ${unit}</span>${extra}</div></div>` };
+}
+const kpi = (title, v, split, ref, cls = '') => `<div class="res${cls}"><h3>${title}</h3><div class="v num">${v}</div><div class="split">${split}</div>${ref || ''}</div>`;
+const bigCompact = n => { const s = compact(n), m = s.match(/^([\d.,]+)([kMB])$/); return m ? `${m[1]}<small>${m[2]}</small>` : s; };
+
+/* ---------- overview render ---------- */
+let O, Fx;
+function renderOKpis() {
+  const t = O.tot, d = O.day, h = O.h24;
+  const rts = activeRts().map(r => ({ r, v: (O.byRt[r.id] || {}).req || 0 })).filter(x => x.v).sort((a, b) => b.v - a.v);
+  const reqRef = refBlock(h.req, d.req);
+  const spRef = refBlock(h.cost, d.cost, { fmt: v => usd(v).replace(/\.\d\d$/, ''), flagHigh: false, extra: h.unp ? `<span class="num" style="color:var(--unpriced)">+${int(h.unp)} unpriced</span>` : '' });
+  const tokRef = refBlock(h.tok, d.tok, { fmt: compact, flagHigh: false });
+  const thrRef = refBlock(h.thr, d.thr, { unit: 'active / day', flagHigh: false });
+  const cRef = refBlock(h.comp, d.comp);
+  const eRef = refBlock(h.err, d.err);
+  const kept = t.pre ? Math.max(1, Math.round(t.post / t.pre * 100)) : null;
+  const trees = new Set(D.sessions.filter(s => rtOk(s[0]) && projOk(s[1]) && (O.hourly ? s[5] : s[3] >= O.from)).map(s => s[4])).size;
+  const lastErr = D.recentErrors.find(e => rtKeyOk(e.rt) && projNameOk(e.proj));
+  $('#oKpis').innerHTML = [
+    kpi('Requests', int(t.req), rts.map(x => `<span class="rt ${x.r.cls}"><b>${compact(x.v)}</b></span>`).join(' ') || '<span class="faint">None</span>', reqRef.html),
+    kpi('Known spend', usd(t.cost).replace(/\.\d\d$/, m => t.cost >= 1000 ? '' : m), t.unp ? `<span class="chip unpriced">+${int(t.unp)} unpriced</span> <span class="nw">kept out of the total</span>` : 'Every request priced', spRef.html),
+    kpi('Tokens', bigCompact(t.in + t.out + t.cr + t.cw), `<span class="nw">cache read <b>${compact(t.cr)}</b></span> · <span class="nw">input <b>${compact(t.in)}</b></span><br><span class="nw">cache write <b>${compact(t.cw)}</b></span> · <span class="nw">output <b>${compact(t.out)}</b></span>`, tokRef.html),
+    kpi('Threads', int(O.threads), `<b>${int(trees)}</b> lineage trees`, thrRef.html),
+    kpi('Compactions', int(t.comp), `<b>${int(t.ca)}</b> auto · <b>${int(t.cm)}</b> manual${kept ? `<br>context kept <b>${kept}%</b>` : ''}`, cRef.html, cRef.high ? ' flagged' : ''),
+    kpi('API errors', int(t.err), `<b>${t.req ? pct(t.err / t.req, 2) : '0%'}</b> of requests${lastErr ? `<br>latest <b>${dateTime(lastErr.t)}</b>` : ''}`, eRef.html, eRef.high ? ' flagged' : '')
+  ].join('');
+}
+
+/* chart: four aligned rows, each with its own axis */
+const niceMax = v => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
+let oGeo = null, oHover = -1;
+function renderOChart() {
+  const host = $('#oChart'), W = Math.max(300, host.clientWidth), narrow = W < 560;
+  const R = narrow ? 40 : 56;
+  const errBand = O.hourly ? null : normal(O.day.err);
+  const rows = [
+    { key: 'req', label: 'Requests', h: narrow ? 140 : 220, stack: true, fmtT: compact },
+    { key: 'cost', label: 'Known spend', note: 'priced requests only', h: narrow ? 64 : 92, color: 'var(--spend)', fmtT: usdAxis },
+    { key: 'unp', label: 'Unpriced requests', note: 'no price, never counted as $0', h: narrow ? 44 : 64, color: 'var(--unpriced)', fmtT: compact },
+    { key: 'err', label: 'API errors', h: narrow ? 44 : 64, color: 'var(--err)', fmtT: int, band: errBand }
+  ];
+  const head = 28, between = 16, axis = 24, n = O.n;
+  const H = rows.reduce((a, rw) => a + head + rw.h + between, 0) + axis;
+  const pw = W - R, bw = pw / n, gap = n > 40 ? 1 : 2;
+  const val = (b, k) => k === 'req' ? activeRts().reduce((a, r) => a + (b.req[r.id] || 0), 0) : b[k];
+  let y = 0, s = '';
+  rows.forEach(rw => {
+    const max = niceMax(Math.max(...O.B.map(b => val(b, rw.key)), rw.band ? rw.band[1] : 0));
+    const top = y + head, base = top + rw.h, sc = v => v / max * rw.h;
+    s += `<text x="0" y="${y + 18}" font-size="13" font-weight="650" fill="var(--ink)">${rw.label}</text>`;
+    if (rw.note && !narrow) s += `<text x="${rw.label.length * 7.6 + 10}" y="${y + 18}" font-size="12" fill="var(--ink-2)">${rw.note}</text>`;
+    s += `<line x1="0" x2="${pw}" y1="${top}" y2="${top}" stroke="var(--rule)" stroke-dasharray="2 3"/>`;
+    s += `<text x="${W}" y="${top + 4}" font-size="12" fill="var(--ink-3)" text-anchor="end">${rw.fmtT(max)}</text>`;
+    if (rw.stack) s += `<line x1="0" x2="${pw}" y1="${top + rw.h / 2}" y2="${top + rw.h / 2}" stroke="var(--rule)" stroke-dasharray="2 3"/><text x="${W}" y="${top + rw.h / 2 + 4}" font-size="12" fill="var(--ink-3)" text-anchor="end">${rw.fmtT(max / 2)}</text>`;
+    if (rw.band && rw.band[1] > 0) {
+      s += `<rect x="0" width="${pw}" y="${base - sc(rw.band[1])}" height="${Math.max(1, sc(rw.band[1]) - sc(rw.band[0]))}" fill="var(--band)" opacity=".7"/>`;
+      if (!narrow) s += `<text x="${W}" y="${base - sc(rw.band[1]) + 12}" font-size="12" fill="var(--ink-3)" text-anchor="end">normal</text>`;
+    }
+    O.B.forEach((b, i) => {
+      const x = i * bw + gap / 2, w = Math.max(1, bw - gap), partial = !O.hourly && b.idx === LAST;
+      const op = partial ? ' opacity=".45"' : '';
+      if (rw.stack) {
+        let yy = base, first = true;
+        activeRts().forEach(r => { const v = b.req[r.id] || 0; if (!v) return; const hh = sc(v); s += `<rect x="${x}" y="${yy - hh + (first ? 0 : 1)}" width="${w}" height="${Math.max(0, hh - (first ? 0 : 1))}" fill="var(--s-${r.cls})"${op}/>`; yy -= hh; first = false; });
+      } else {
+        const v = val(b, rw.key); if (!v) return;
+        const hh = Math.max(1.5, sc(v)), hi = rw.band && v > rw.band[1];
+        s += `<rect x="${x}" y="${base - hh}" width="${w}" height="${hh}" rx="1.5" fill="${hi ? 'var(--crit)' : rw.color}"${rw.band && !hi ? ' opacity=".55"' : ''}${op}/>`;
+      }
+    });
+    s += `<line x1="0" x2="${pw}" y1="${base + .5}" y2="${base + .5}" stroke="var(--rule-2)"/>`;
+    y = base + between;
+  });
+  // x axis: start, evenly spaced, end; labels never collide
+  const lab = i => O.hourly ? hhmm(H0 + i * 36e5) : dayLabel(O.B[i].idx);
+  const endTxt = O.hourly ? 'Now' : 'Today', cw = 7, lg = narrow ? 14 : 28;
+  const endLeft = pw - endTxt.length * cw;
+  let lastRight = -1e9;
+  for (let i = 0; i < n; i++) {
+    const isEnd = i === n - 1, txt = isEnd ? endTxt : lab(i), w = txt.length * cw;
+    const anchor = isEnd ? 'end' : i === 0 ? 'start' : 'middle';
+    const tx = isEnd ? pw : i === 0 ? 0 : i * bw + bw / 2;
+    const left = anchor === 'start' ? tx : anchor === 'end' ? tx - w : tx - w / 2, right = left + w;
+    if (!isEnd && (left - lastRight < lg || endLeft - right < lg)) continue;
+    s += `<text x="${tx}" y="${H - 6}" font-size="12" fill="var(--ink-2)" text-anchor="${anchor}">${txt}</text>`;
+    lastRight = right;
+  }
+  s += `<rect id="oHov" x="0" y="0" width="${bw}" height="${H - axis}" fill="var(--ink)" opacity="0"/>`;
+  host.querySelector('svg')?.remove();
+  host.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${O.hourly ? 'Hourly' : 'Daily'} requests by runtime, known spend, unpriced requests and API errors">${s}</svg>`);
+  oGeo = { W, bw, n, errBand };
+  $('#h-trend').textContent = O.hourly ? 'Hourly activity' : 'Daily activity';
+  $('#oLegend').innerHTML = activeRts().map(r => `<span class="rt ${r.cls}">${r.name}</span>`).join('');
+  const lbl = i => O.hourly ? `${hhmm(H0 + i * 36e5)}–${hhmm(H0 + (i + 1) * 36e5)}` : dayLabel(O.B[i].idx);
+  $('#oTable').innerHTML = `<thead><tr><th>${O.hourly ? 'Hour (UTC)' : 'Day'}</th>${activeRts().map(r => `<th>${r.name}</th>`).join('')}<th>Known spend</th><th>Unpriced</th><th>API errors</th></tr></thead><tbody>` +
+    O.B.map((b, i) => `<tr><td>${lbl(i)}</td>${activeRts().map(r => `<td class="num">${int(b.req[r.id] || 0)}</td>`).join('')}<td class="num">${usd(b.cost)}</td><td class="num">${int(b.unp)}</td><td class="num">${int(b.err)}</td></tr>`).join('') + '</tbody>';
+  if (oHover >= 0) oTip(Math.min(oHover, n - 1));
+}
+function oTip(i) {
+  if (!oGeo || i < 0) return;
+  oHover = i;
+  const host = $('#oChart'), svg = host.querySelector('svg'), box = svg.getBoundingClientRect(), b = O.B[i], k = box.width / oGeo.W;
+  const hov = svg.querySelector('#oHov'); hov.setAttribute('x', i * oGeo.bw); hov.setAttribute('opacity', '.06');
+  const head = O.hourly ? `${dateTime(H0 + i * 36e5)}–${hhmm(H0 + (i + 1) * 36e5)} UTC` : new Date(D.days[b.idx] + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) + (b.idx === LAST ? ' · so far' : '');
+  const hi = oGeo.errBand && b.err > oGeo.errBand[1];
+  const tip = $('#oTip');
+  tip.innerHTML = `<h4>${head}</h4><dl>${activeRts().map(r => `<dt><span class="rt ${r.cls}">${r.name}</span></dt><dd>${int(b.req[r.id] || 0)}</dd>`).join('')}
+    <dt>Known spend</dt><dd>${usd(b.cost)}</dd><dt style="color:var(--unpriced)">Unpriced</dt><dd style="color:var(--unpriced)">${int(b.unp)}</dd><dt>API errors</dt><dd${hi ? ' style="color:var(--crit)"' : ''}>${int(b.err)}</dd></dl>`;
+  const tx = (i * oGeo.bw + oGeo.bw) * k, tw = tip.offsetWidth;
+  const left = tx + 14 + tw > box.width ? i * oGeo.bw * k - 14 - tw : tx + 14;
+  tip.style.left = Math.max(0, left) + 'px'; tip.style.top = '30px';
+  tip.classList.add('on');
+}
+function oHide() { oHover = -1; $('#oTip').classList.remove('on'); $('#oHov')?.setAttribute('opacity', '0'); }
+const oc = $('#oChart');
+const oIdx = e => { const svg = oc.querySelector('svg'), box = svg.getBoundingClientRect(); return Math.floor((e.clientX - box.left) * (oGeo.W / box.width) / oGeo.bw); };
+oc.addEventListener('pointermove', e => { if (!oGeo) return; const i = oIdx(e); if (i < 0 || i >= oGeo.n) return oHide(); if (i !== oHover) oTip(i); });
+oc.addEventListener('pointerdown', e => { if (!oGeo) return; const i = oIdx(e); if (i >= 0 && i < oGeo.n) oTip(i); });
+oc.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') oHide(); });
+oc.addEventListener('focus', () => oTip(oHover >= 0 ? oHover : O.n - 1));
+oc.addEventListener('blur', oHide);
+oc.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); oTip(Math.max(0, Math.min(O.n - 1, (oHover < 0 ? O.n - 1 : oHover) + (e.key === 'ArrowRight' ? 1 : -1)))); }
+  if (e.key === 'Escape') oHide();
+});
+
+/* models with effort split */
+const wideMQ = matchMedia('(min-width: 1281px)');
+function renderModels() {
+  const list = O.models.slice().sort((a, b) => b.req - a.req || b.unp - a.unp);
+  const max = Math.max(...list.map(m => m.req), 1), top = 8, shown = state.mAll ? list : list.slice(0, top);
+  $('#mBody').innerHTML = shown.length ? shown.map(m => {
+    const r = rtId(m.rt) || { cls: '', name: '' }, open = state.openM.has(m.name), base = m.in + m.cr + m.cw, hit = base ? m.cr / base : null;
+    const effs = EFF_ORDER.map(e => ({ e, v: m.eff[e] || 0 })).filter(x => x.v > 0), et = effs.reduce((a, x) => a + x.v, 0) || 1;
+    const none = effs.every(x => x.e === '' || x.v / et < .005);
+    const p = f => f < .01 ? '<1%' : Math.round(f * 100) + '%';
+    return `<tr class="hov${open ? ' open' : ''}">
+      <td><div class="tree-title"><button class="exp" data-m="${esc(m.name)}" aria-expanded="${open}" aria-controls="eff-${m.id}" aria-label="Effort split for ${esc(m.name)}">${chev}</button>
+        <div><span class="id" style="font-weight:600">${esc(m.name)}</span><span class="sub"><span class="rt ${r.cls}">${r.name}</span></span>
+        <span class="mstats">${int(m.req)} requests · ${compact(m.tok)} tokens${hit != null ? ' · cache ' + pct(hit, 0) : ''}</span>
+        <span class="share c-${r.cls}"><i style="width:${m.req / max * 100}%"></i></span></div></div></td>
+      <td class="num col-req-m">${int(m.req)}</td>
+      <td class="num col-tok-m">${compact(m.tok)}</td>
+      <td class="num">${costCell(m.cost, m.unp)}</td>
+      <td class="num hide-m">${hit == null ? '<span class="faint">–</span>' : `<span class="${hit < F.th.lowCache && base >= 5e6 ? 'lowv' : ''}">${pct(hit)}</span>`}</td></tr>
+      <tr class="erow" id="eff-${m.id}" ${open ? '' : 'hidden'}><td colspan="5"><div class="effort c-${r.cls}">${none ? `<p class="enone">Effort not recorded for this model</p>` : `
+        <div class="ebar" role="img" aria-label="Effort split by requests">${effs.map(x => `<i class="${x.e ? '' : 'none'}" style="flex:${x.v} 1 0;opacity:${EFF_OP[x.e]}"></i>`).join('')}</div>
+        <div class="elegend">${effs.map(x => `<span><i class="${x.e ? '' : 'none'}" style="opacity:${EFF_OP[x.e]}"></i>${x.e || 'not recorded'} <b>${int(x.v)}</b> ${p(x.v / et)}</span>`).join('')}</div>`}</div></td></tr>`;
+  }).join('') : `<tr class="tempty"><td colspan="5">No model activity in this window</td></tr>`;
+  const t = O.tot, base = t.in + t.cr + t.cw;
+  $('#mFoot').innerHTML = `<tr><td>All models</td><td class="num col-req-m">${int(t.req)}</td><td class="num col-tok-m">${compact(t.in + t.out + t.cr + t.cw)}</td><td class="num">${costCell(t.cost, t.unp)}</td><td class="num hide-m">${base ? pct(t.cr / base) : '–'}</td></tr>`;
+  $('#mMore').innerHTML = list.length > top ? `<button class="btn" id="mAll">${state.mAll ? 'Top ' + top : 'All ' + list.length + ' models'}</button>` : '';
+}
+$('#mBody').addEventListener('click', e => {
+  const b = e.target.closest('.exp'); if (!b) return;
+  const name = b.dataset.m, open = !state.openM.has(name);
+  open ? state.openM.add(name) : state.openM.delete(name);
+  b.setAttribute('aria-expanded', open); $('#' + b.getAttribute('aria-controls')).hidden = !open;
+});
+$('#mMore').addEventListener('click', e => { if (e.target.closest('#mAll')) { state.mAll = !state.mAll; renderModels(); } });
+
+/* lineage */
+const elbow = end => `<svg class="elbow" viewBox="0 0 22 22" aria-hidden="true"><path d="M8 0v${end ? 11 : 22}M8 11h10"/></svg>`;
+function treesInView() {
+  const r = R(), ql = state.q.trim().toLowerCase();
+  const list = D.trees.filter(t => (r.h ? t.last >= LAST - 1 : t.last >= r.from) && (state.rt === 'all' || t.rts.includes(state.rt)) && projNameOk(t.proj)
+    && (!ql || [t.title, t.proj, t.branch, ...t.kids.map(k => k.title)].some(s => (s || '').toLowerCase().includes(ql))));
+  const k = state.sort;
+  return list.sort((a, b) => (k === 'last' ? b.last - a.last : 0) || (k === 'cost' ? (b.cost - a.cost || b.unp - a.unp) : 0) || (b[k === 'last' ? 'req' : k] - a[k === 'last' ? 'req' : k]) || b.req - a.req);
+}
+function renderTrees() {
+  const list = treesInView(), shown = list.slice(0, state.tLimit);
+  $('#tCount').textContent = state.q.trim() ? '· ' + plural(list.length, 'match', 'matches') : '· ' + int(list.length) + ' of ' + int(D.treeCount);
+  if (!shown.length) {
+    $('#trees').innerHTML = `<tr class="tempty"><td colspan="7">No trees match${state.q.trim() ? ` <button class="btn" id="tClear" style="margin-left:8px">Clear search</button>` : ''}</td></tr>`;
+    $('#tMore').innerHTML = ''; return;
+  }
+  $('#trees').innerHTML = shown.map(t => {
+    const open = state.openT.has(t.root.id), can = t.kids.length > 0, more = t.threads - 1 - t.kids.length;
+    const meta = [t.proj ? `<span>${esc(t.proj)}</span>` : '<span class="faint">No project</span>', t.branch ? `<span class="id">${esc(t.branch)}</span>` : '', rtSpan(t.rt), t.model ? `<span class="id">${esc(t.model)}</span>` : '', t.src ? `<span class="badge">${esc(t.src)}</span>` : ''].join('');
+    let h = `<tr class="tree">
+      <td><div class="tree-title">${can ? `<button class="exp" data-t="${t.root.id}" aria-expanded="${open}" aria-label="Show threads in ${esc(t.title || 'untitled tree')}">${chev}</button>` : '<span></span>'}
+        <div>${titleHtml(t.title, t.root.id, t.rt)}<div class="meta">${meta}</div><div class="mstats">${plural(t.threads, 'thread', 'threads')} · ${int(t.req)} requests · ${compact(t.tok)} tokens · ${plural(t.comp, 'compaction', 'compactions')}</div></div></div></td>
+      <td class="num col-thr">${int(t.threads)}</td><td class="num col-req-m">${int(t.req)}</td><td class="num col-tok">${compact(t.tok)}</td>
+      <td class="num">${costCell(t.cost, t.unp)}</td><td class="num col-comp">${int(t.comp)}</td><td class="num col-last muted">${lastLabel(t.last)}</td></tr>`;
+    if (can && open) {
+      h += t.kids.map((k, j) => `<tr class="child">
+        <td><div class="tree-title" style="--depth:${k.depth - 1}">${elbow(j === t.kids.length - 1 && more <= 0)}<div>${titleHtml(k.title, k.id, k.rt)}<div class="meta">${rtSpan(k.rt)}${k.model ? `<span class="id">${esc(k.model)}</span>` : ''}<span class="badge">${esc(k.rel || 'child')}</span>${k.src ? `<span class="badge">${esc(k.src)}</span>` : ''}</div>
+          <div class="mstats">${int(k.req)} requests · ${compact(k.tok)} tokens · ${plural(k.comp, 'compaction', 'compactions')}</div></div></div></td>
+        <td class="num col-thr">1</td><td class="num col-req-m">${int(k.req)}</td><td class="num col-tok">${compact(k.tok)}</td>
+        <td class="num">${costCell(k.cost, k.unp)}</td><td class="num col-comp">${int(k.comp)}</td><td class="num col-last muted">${lastLabel(k.last)}</td></tr>`).join('');
+      if (more > 0) h += `<tr class="more"><td colspan="7" style="padding-left:30px">+ ${plural(more, 'more thread', 'more threads')}</td></tr>`;
+    }
+    return h;
+  }).join('');
+  $('#tMore').innerHTML = list.length > state.tLimit ? `<button class="btn" id="tMoreBtn">Show ${Math.min(8, list.length - state.tLimit)} more</button><span class="faint" style="font-size:var(--t-12)">${int(list.length - state.tLimit)} hidden</span>` : '';
+}
+$('#trees').addEventListener('click', e => {
+  if (e.target.closest('#tClear')) { $('#q').value = ''; state.q = ''; renderTrees(); return; }
+  const b = e.target.closest('.exp'); if (!b) return;
+  const id = b.dataset.t; state.openT.has(id) ? state.openT.delete(id) : state.openT.add(id);
+  renderTrees(); $(`#trees .exp[data-t="${id}"]`)?.focus();
+});
+$('#tMore').addEventListener('click', e => { if (e.target.closest('#tMoreBtn')) { state.tLimit += 8; renderTrees(); } });
+let qT; $('#q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value; state.tLimit = 8; renderTrees(); }, 120); });
+$('#sortby').addEventListener('change', e => { state.sort = e.target.value; renderTrees(); });
+
+/* compactions + errors */
+const threadOk = t => rtKeyOk(t.rt) && projNameOk(t.proj) && inRDay(t.last, t.h) && (R().h || t.last >= R().from);
+function renderHealth() {
+  const list = F.compThreads.filter(threadOk).slice(0, 6);
+  $('#comps').innerHTML = list.length ? list.map(c => {
+    const kept = c.pre ? c.post / c.pre : null, r = rtKey(c.rt);
+    return `<tr><td>${titleHtml(c.title, c.id, c.rt)}<span class="sub">${rtSpan(c.rt)}${c.proj ? ` · ${esc(c.proj)}` : ''}</span><span class="mstats">${int(c.comp)} compactions · ${int(c.ca)} auto · ${int(c.cm)} manual</span></td>
+      <td class="num hide-m"><b>${int(c.comp)}</b><span class="sub">${int(c.ca)} · ${int(c.cm)}</span></td>
+      <td class="num">${kept == null ? '<span class="faint">Not recorded</span>' : `<div class="drop"><span>${compact(c.pre)}</span><span class="dbar" role="img" aria-label="kept ${Math.round(kept * 100)} percent"><i style="width:${Math.max(2, kept * 100)}%"></i></span><span>${compact(c.post)}</span></div><span class="sub">kept ${Math.max(1, Math.round(kept * 100))}%</span>`}</td></tr>`;
+  }).join('') : `<tr class="tempty"><td colspan="3">No compactions in this window</td></tr>`;
+  const t0 = R().h ? H0 : Date.parse(D.days[R().from] + 'T00:00:00Z');
+  const errs = D.recentErrors.filter(e => Date.parse(e.t) >= t0 && rtKeyOk(e.rt) && projNameOk(e.proj));
+  $('#hsum').innerHTML = `<span><b class="num" style="color:${O.tot.err ? 'var(--crit)' : 'var(--ink)'}">${int(O.tot.err)}</b> API errors in window</span><span><b class="num">${int(D.failedRuns)}</b> failed skill-runs</span><span><b class="num">${int(D.handoffs)}</b> handoffs</span>`;
+  $('#events').innerHTML = errs.length ? errs.slice(0, 6).map(e => `<li><time class="num" datetime="${e.t}">${dateTime(e.t)}</time><span class="stamp">api error</span>
+    <span class="what">${rtSpan(e.rt)} · <span class="tt">${esc(e.thread || 'Untitled thread')}</span>${e.model ? ` · <span class="id"${e.modelFromThread ? ' title="Thread model. The error row itself has no model."' : ''}>${esc(e.model)}</span>` : ''}</span><span class="thread">${esc(e.proj || 'No project')}</span></li>`).join('')
+    + (O.tot.err > Math.min(6, errs.length) ? `<li class="none">+ ${int(O.tot.err - Math.min(6, errs.length))} more in this window</li>` : '')
+    : `<li class="none">No API errors in this window.</li>`;
+}
+
+/* ---------- friction data ---------- */
+function computeF() {
+  const nd = D.days.length, z = () => Array(nd).fill(0);
+  const day = { err: z(), thrash: z(), grind: z(), sleep: z() }, h = { err: 0, thrash: 0, grind: 0, sleep: 0 };
+  const tot = { spans: 0, err: 0, sleep: 0, turns: 0, compTurns: 0, thrash: 0, grind: 0, poll: 0, pollSleeps: 0, multi: 0, maxC: 0 };
+  const agSpans = { n: 0, e: 0 };
+  for (const x of F.fcube) {
+    if (!rtOk(x[2]) || !projOk(x[3])) continue;
+    day.err[x[0]] += x[5]; day.sleep[x[0]] += x[6];
+    if (x[1]) { h.err += x[5]; h.sleep += x[6]; }
+    if (!inR(x[0], x[1]) && !(!R().h && x[0] >= R().from)) continue;
+    if (R().h && !x[1]) continue;
+    tot.spans += x[4]; tot.err += x[5]; tot.sleep += x[6];
+    if (rtId(x[2])?.key === 'antigravity') { agSpans.n += x[4]; agSpans.e += x[5]; }
+  }
+  for (const x of F.tcube) { if (!rtOk(x[2]) || !projOk(x[3])) continue; if (R().h ? x[1] : x[0] >= R().from) { tot.turns += x[4]; tot.compTurns += x[5]; } }
+  for (const x of F.turns) {
+    if (!rtOk(x[2]) || !projOk(x[3])) continue;
+    const fl = x[4];
+    if (fl & 1) { day.thrash[x[0]]++; if (x[1]) h.thrash++; }
+    if (fl & 2) { day.grind[x[0]]++; if (x[1]) h.grind++; }
+    if (!(R().h ? x[1] : x[0] >= R().from)) continue;
+    if (fl & 1) tot.thrash++; if (fl & 2) tot.grind++; if (fl & 4) { tot.poll++; tot.pollSleeps += x[7]; } if (fl & 8) tot.multi++;
+    tot.maxC = Math.max(tot.maxC, x[8]);
+  }
+  // tools
+  const tools = new Map();
+  for (const x of F.tool) {
+    if (!rtOk(x[2]) || !projOk(x[3]) || !(R().h ? x[1] : x[0] >= R().from)) continue;
+    const t = tools.get(x[4]) || { name: F.tools[x[4]], n: 0, e: 0, rts: {} };
+    t.n += x[5]; t.e += x[6]; t.rts[x[2]] = (t.rts[x[2]] || 0) + x[5]; tools.set(x[4], t);
+  }
+  const toolList = [...tools.values()].filter(t => t.e > 0).map(t => ({ ...t, rt: +Object.entries(t.rts).sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => b.e - a.e);
+  // compaction distribution from threads in view
+  const dist = { '1': 0, '2–3': 0, '4–9': 0, '10+': 0 }; let multiThreads = 0, maxThread = 0;
+  for (const s of D.sessions) {
+    if (!rtOk(s[0]) || !projOk(s[1]) || !(R().h ? s[5] : s[3] >= R().from) || !s[6]) continue;
+    const c = s[6]; dist[c >= 10 ? '10+' : c >= 4 ? '4–9' : c >= 2 ? '2–3' : '1']++; if (c >= 2) multiThreads++; maxThread = Math.max(maxThread, c);
+  }
+  const threads = F.threads.filter(t => rtKeyOk(t.rt) && projNameOk(t.proj) && (R().h ? t.h : t.last >= R().from));
+  return { day, h, tot, agSpans, toolList, dist, multiThreads, maxThread, threads };
+}
+
+/* ---------- friction render ---------- */
+function renderFKpis() {
+  const t = Fx.tot, d = Fx.day, h = Fx.h;
+  const eRef = refBlock(h.err, d.err), thRef = refBlock(h.thrash, d.thrash), gRef = refBlock(h.grind, d.grind), sRef = refBlock(h.sleep, d.sleep);
+  const dt = Object.values(Fx.dist).reduce((a, b) => a + b, 0) || 1;
+  const distHtml = `<div class="ref"><div class="row"><span>Threads, by compactions</span><span><b>${int(Fx.multiThreads)}</b> at 2+</span></div>
+    <div class="dist" role="img" aria-label="Threads by compaction count: ${Object.entries(Fx.dist).map(([k, v]) => `${k}: ${v}`).join(', ')}">${Object.entries(Fx.dist).filter(([, v]) => v).map(([k, v]) => `<i class="${k === '1' ? 'lo' : ''}" style="flex:${v} 1 0" title="${k}: ${v}"></i>`).join('')}</div>
+    <div class="lim"><span>${Object.entries(Fx.dist).map(([k, v]) => `${k} <b style="color:var(--ink-2)">${v}</b>`).join(' · ')}</span></div></div>`;
+  $('#fKpis').innerHTML = [
+    kpi('Tool errors', int(t.err), `<b>${t.spans ? pct(t.err / t.spans) : '0%'}</b> of ${compact(t.spans)} tool calls<br><span class="nw">Antigravity not flagged yet</span>`, eRef.html, eRef.high ? ' flagged' : ''),
+    kpi('Thrashing turns', int(t.thrash), `${F.th.thrash}+ tool errors in one turn<br><b>${t.turns ? pct(t.thrash / t.turns) : '0%'}</b> of ${int(t.turns)} turns`, thRef.html, thRef.high ? ' flagged' : ''),
+    kpi('Grinding turns', int(t.grind), `${F.th.grind}+ model requests in one turn`, gRef.html, gRef.high ? ' flagged' : ''),
+    kpi('Polling waste', int(t.sleep), `<span class="id">clock.sleep</span> calls<br><b>${int(t.poll)}</b> turns polled ${F.th.poll}+ times`, sRef.html, sRef.high ? ' flagged' : ''),
+    kpi('Multi-compaction', int(t.multi) + '<small>turns</small>', `${F.th.multi}+ compactions in one turn, max <b>${int(t.maxC)}</b><br><b>${int(t.compTurns)}</b> turns compacted at all`, distHtml)
+  ].join('');
+}
+function shortTool(n) {
+  const m = n.match(/^mcp__(.+?)__(.+)$/);
+  if (m) return { n: m[2], srv: 'mcp · ' + m[1] };
+  const d = n.match(/^([\w-]+)\.(.+)$/);
+  if (d) return { n: d[2], srv: d[1] };
+  return { n, srv: '' };
+}
+function renderTools() {
+  const list = Fx.toolList.slice(0, 12), maxE = Math.max(...list.map(t => t.e), 1), maxR = Math.max(...list.map(t => t.e / t.n), .01);
+  const rScale = Math.min(1, Math.ceil(maxR * 20) / 20);
+  $('#tBody').innerHTML = list.length ? list.map(t => {
+    const s = shortTool(t.name), r = rtId(t.rt) || { cls: '', name: '' }, rate = t.e / t.n;
+    return `<tr class="tool hov"><td><span class="tn" title="${esc(t.name)}">${esc(s.n)}</span><span class="srv"><span class="rt ${r.cls}">${r.name}</span>${s.srv ? ' · ' + esc(s.srv) : ''}</span><span class="mstats">${pct(rate)} of ${int(t.n)} calls</span></td>
+      <td class="col-bars"><div class="hbar"><span class="tr"><i style="width:${t.e / maxE * 100}%"></i></span><b class="num">${int(t.e)}</b></div></td>
+      <td class="col-rate"><div class="hbar"><span class="tr rate" role="img" aria-label="${pct(rate)} failure rate"><i style="width:${Math.min(100, rate / rScale * 100)}%"></i></span><b class="num">${pct(rate)}</b></div></td>
+      <td class="num col-te muted">${compact(t.n)}</td></tr>`;
+  }).join('') : `<tr class="tempty"><td colspan="4">No tool errors in this window</td></tr>`;
+  const ag = Fx.agSpans;
+  $('#agNote').innerHTML = `Rate bars run 0–${Math.round(rScale * 100)}%. ${rtOk(rtKey('antigravity')?.id) ? `Antigravity <span class="id">run_command</span> failures are not yet flagged as ERROR in lite.db, so its ${compact(ag.n)} tool calls show ${int(ag.e)} errors.` : ''}`;
+}
+function renderCache() {
+  const thr = F.th.lowCache, sc = v => Math.max(0, Math.min(1, (v - .5) / .5)) * 100;
+  const row = (label, sub, cls, inp, cr, cw, small) => {
+    const base = inp + cr + cw, hit = base ? cr / base : null, low = hit != null && hit < thr && !small;
+    return `<tr class="hov"><td>${label}${sub ? `<span class="sub">${sub}</span>` : ''}</td>
+      <td style="vertical-align:middle">${hit == null ? '' : `<div class="meter ${cls}" role="img" aria-label="${pct(hit)} cache hit"><i class="${low ? 'low' : ''}" style="width:${sc(hit)}%"></i><span class="thr" style="left:${sc(thr)}%"></span></div>`}</td>
+      <td class="num ${low ? 'lowv' : ''}">${hit == null ? '–' : pct(hit)}${low ? '<span class="sub"><span class="chip high">Low</span></span>' : small ? '<span class="sub faint">thin volume</span>' : ''}</td>
+      <td class="num hide-m muted">${compact(inp + cw)}</td></tr>`;
+  };
+  let h = `<tr class="grp"><td colspan="4">By runtime</td></tr>` + activeRts().map(r => { const x = O.byRt[r.id]; return x ? row(`<span class="rt ${r.cls}">${r.name}</span>`, '', 'c-' + r.cls, x.in, x.cr, x.cw) : ''; }).join('');
+  const ms = O.models.filter(m => m.in + m.cr + m.cw > 0).map(m => ({ ...m, base: m.in + m.cr + m.cw, hit: m.cr / (m.in + m.cr + m.cw) }));
+  const big = ms.filter(m => m.base >= 5e6).sort((a, b) => a.hit - b.hit).slice(0, 6);
+  if (big.length) h += `<tr class="grp"><td colspan="4">Lowest by model</td></tr>` + big.map(m => { const r = rtId(m.rt) || { cls: '' }; return row(`<span class="id" style="font-weight:600">${esc(m.name)}</span>`, `<span class="rt ${r.cls}">${r.name}</span> · ${compact(m.base)} input-side`, 'c-' + r.cls, m.in, m.cr, m.cw); }).join('');
+  $('#cBody').innerHTML = h || `<tr class="tempty"><td colspan="4">No requests in this window</td></tr>`;
+  const lowT = Fx.threads.filter(t => t.fl & 16).length;
+  $('#cNote').innerHTML = `Uncached = fresh input plus cache writes. Models under 5M input-side tokens are left out. <b style="color:var(--ink-2)">${int(lowT)}</b> ${lowT === 1 ? 'thread sits' : 'threads sit'} under ${Math.round(thr * 100)}% with 1M+ input-side tokens.`;
+  // churn
+  const dmax = Math.max(...Object.values(Fx.dist), 1);
+  const kept = O.tot.pre ? Math.max(1, Math.round(O.tot.post / O.tot.pre * 100)) : null;
+  $('#churn').innerHTML = Object.entries(Fx.dist).map(([k, v]) => `<div class="churn"><span>${k} ${k === '1' ? 'time' : 'times'}</span><span class="tr"><i class="${k === '1' ? 'lo' : ''}" style="width:${v / dmax * 100}%"></i></span><b class="num">${int(v)}</b></div>`).join('')
+    + `<p class="note">Threads by how often they compacted in this window.${kept ? ` Each compaction kept <b style="color:var(--ink-2)">${kept}%</b> of context on average (${compact(O.tot.pre)} → ${compact(O.tot.post)} tokens).` : ''}</p>`;
+}
+const FTYPES = [['all', 'All', 31], ['err', 'Tool errors', 1], ['grind', '100+ calls', 2], ['poll', 'Polling', 4], ['multi', 'Multi-compaction', 8], ['cache', 'Low cache', 16]];
+function renderThreads() {
+  const ft = FTYPES.find(f => f[0] === state.fType) || FTYPES[0];
+  $('#fFilter').innerHTML = FTYPES.map(([k, l, b]) => `<button data-v="${k}" aria-pressed="${k === ft[0]}">${l}<span class="n">${int(Fx.threads.filter(t => t.fl & b).length)}</span></button>`).join('');
+  const sortKey = { err: t => t.te, grind: t => t.maxG, poll: t => t.sl, multi: t => t.comp, cache: t => -t.cache }[ft[0]];
+  let list = Fx.threads.filter(t => t.fl & ft[2]);
+  if (sortKey) list = list.slice().sort((a, b) => sortKey(b) - sortKey(a));
+  const shown = list.slice(0, state.sLimit);
+  const sig = (on, txt) => `<span class="chip quiet${on ? ' on' : ''}">${txt}</span>`;
+  $('#sBody').innerHTML = shown.length ? shown.map(t => {
+    const s = [];
+    if (t.fl & 1) s.push(sig(ft[0] === 'err', `<b>${int(t.te)}</b> tool errors`));
+    if (t.fl & 2) s.push(sig(ft[0] === 'grind', `<b>${int(t.maxG)}</b> calls in one turn`));
+    if (t.fl & 4) s.push(sig(ft[0] === 'poll', `<b>${int(t.sl)}</b> sleeps`));
+    if (t.fl & 8) s.push(sig(ft[0] === 'multi', `<b>${int(t.comp)}</b> compactions`));
+    if (t.fl & 16) s.push(`<span class="chip high${ft[0] === 'cache' ? ' on' : ''}">cache ${pct(t.cache, 0)}</span>`);
+    return `<tr class="hov"><td>${titleHtml(t.title, t.id, t.rt)}<div class="meta">${t.proj ? `<span>${esc(t.proj)}</span>` : '<span class="faint">No project</span>'}${rtSpan(t.rt)}<span class="faint">${lastLabel(t.last)}</span></div><div class="mstats"><span class="sigs">${s.join('')}</span></div></td>
+      <td class="col-sig hide-m"><span class="sigs">${s.join('')}</span></td>
+      <td class="num col-te">${int(t.te)}<span class="sub">of ${compact(t.tn)}</span></td>
+      <td class="num col-mx">${int(t.maxG)}</td>
+      <td class="num">${costCell(t.cost, t.unp)}</td></tr>`;
+  }).join('') : `<tr class="tempty"><td colspan="5">No struggling threads in this window</td></tr>`;
+  $('#sMore').innerHTML = list.length > state.sLimit ? `<button class="btn" id="sMoreBtn">Show ${Math.min(12, list.length - state.sLimit)} more</button><span class="faint" style="font-size:var(--t-12)">${int(list.length - state.sLimit)} hidden</span>` : '';
+}
+$('#fFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.fType = b.dataset.v; state.sLimit = 12; renderThreads(); $(`#fFilter button[data-v="${state.fType}"]`).focus(); });
+$('#sMore').addEventListener('click', e => { if (e.target.closest('#sMoreBtn')) { state.sLimit += 12; renderThreads(); } });
+
+/* ---------- shell + meta ---------- */
+function renderMeta() {
+  const r = R(), from = r.h ? H0 : Date.parse(D.days[r.from] + 'T00:00:00Z');
+  $('#mWin').textContent = r.label;
+  $('#mPeriod').textContent = `${r.h ? dateTime(from) : dayLabel(r.from)} – ${dateTime(D.maxT)}`;
+  $('#mRt').textContent = state.rt === 'all' ? 'All' : RT_DEFS.find(r => r[0] === state.rt)[1];
+  $('#mProj').textContent = state.proj === 'all' ? 'All' : (D.dims.proj[+state.proj] || 'Unassigned');
+  $('#fBadge').textContent = int(Fx.tot.thrash);
+  $('#fBadge').title = int(Fx.tot.thrash) + ' thrashing turns in this window';
+}
+function render() {
+  if (!D) return;
+  O = computeO(); Fx = computeF();
+  renderMeta();
+  if (state.view === 'overview') { renderOKpis(); renderOChart(); renderModels(); renderTrees(); renderHealth(); }
+  else { renderFKpis(); renderTools(); renderCache(); renderThreads(); }
+}
+function bindSeg(sel, key) {
+  const el = $(sel);
+  const sync = () => el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === state[key]));
+  sync();
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state[key] = b.dataset.v; sync(); state.tLimit = 8; state.sLimit = 12; render(); });
+}
+bindSeg('#range', 'range'); bindSeg('#runtime', 'rt');
+// Project ids are per-snapshot dictionary indexes, so the selection is carried across by name.
+function projectOptions(keep) {
+  const projTotals = {}; for (const x of D.cube) projTotals[x[2]] = (projTotals[x[2]] || 0) + x[C.req];
+  const projOpts = Object.keys(projTotals).map(Number).filter(i => projTotals[i] > 0).sort((a, b) => projTotals[b] - projTotals[a]);
+  const kept = keep == null ? -1 : projOpts.find(i => D.dims.proj[i] === keep) ?? -1;
+  state.proj = kept >= 0 ? String(kept) : 'all';
+  $('#project').innerHTML = `<option value="all">All projects</option>` + projOpts.map(i => `<option value="${i}">${esc(D.dims.proj[i] || 'Unassigned')}</option>`).join('');
+  $('#project').value = state.proj;
+}
+$('#project').addEventListener('change', e => { state.proj = e.target.value; render(); });
+
+function setView(v, focus) {
+  state.view = v;
+  document.querySelectorAll('.views button').forEach(b => { const on = b.dataset.v === v; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  $('#overview').hidden = !D || v !== 'overview'; $('#friction').hidden = !D || v !== 'friction';
+  const u = new URL(location.href); if (v === 'friction') u.searchParams.set('view', v); else u.searchParams.delete('view'); history.replaceState(null, '', u);
+  render();
+  if (focus) $('#tab-' + v).focus();
+}
+$('.views').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); });
+$('.views').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setView(state.view === 'overview' ? 'friction' : 'overview', true); } });
+
+const themeBtn = $('#theme');
+function syncTheme() {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  themeBtn.innerHTML = `<svg class="i"><use href="#i-${dark ? 'sun' : 'moon'}"/></svg>`;
+  themeBtn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+  return dark;
+}
+syncTheme();
+themeBtn.addEventListener('click', () => {
+  const t = syncTheme() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; syncTheme();
+  const u = new URL(location.href); u.searchParams.set('theme', t); history.replaceState(null, '', u);
+});
+/* ---------- snapshot loading and live refresh ---------- */
+function load(data) {
+  const keepProj = D && state.proj !== 'all' ? D.dims.proj[+state.proj] : null;
+  D = data; F = D.friction;
+  RTS = RT_DEFS.map(([key, name, cls]) => ({ id: D.dims.rt.indexOf(key), key, name, cls })).filter(r => r.id >= 0);
+  LAST = D.days.length - 1;
+  const used = D.cube.filter(r => r[C.req] > 0).map(r => r[0]);
+  FIRST = used.length ? Math.min(...used) : 0;
+  H0 = Date.parse(D.hourStart);
+  NORM_FROM = Math.max(FIRST + 1, LAST - 30);
+  projectOptions(keepProj);
+  $('#last').textContent = hhmm(D.maxT);
+  $('#dbSize').textContent = (D.db.bytes / 1e9).toFixed(2) + ' GB';
+  $('#fSnap').innerHTML = `<b>Snapshot.</b> ${dateTime(D.maxT)} UTC. Normal day = 10th to 90th percentile of the last 30 full days.`;
+  $('#boot').hidden = !D.empty;
+  if (D.empty) { $('#boot').className = 'boot note'; $('#bootMsg').innerHTML = '<b>No telemetry yet.</b> lite.db has no observations in the last 45 days. Numbers fill in as runs land.'; }
+}
+const refreshBtn = $('#refresh');
+function showSnap(st) {
+  const at = st.generatedAt ? hhmm(st.generatedAt) : '–';
+  $('#snapAt').textContent = at;
+  refreshBtn.classList.toggle('stale', !!st.lastError);
+  refreshBtn.setAttribute('aria-busy', st.refreshing ? 'true' : 'false');
+  const tip = `Snapshot built ${at} UTC${st.durationMs != null ? ` in ${(st.durationMs / 1000).toFixed(1)} s` : ''}.${st.lastError ? ' Last refresh failed and will retry: ' + st.lastError + '.' : ''} Refresh now`;
+  refreshBtn.title = tip; refreshBtn.setAttribute('aria-label', tip);
+}
+async function getJSON(url, init) {
+  const r = await fetch(url, { cache: 'no-store', ...init });
+  return { ok: r.ok, body: await r.json() };
+}
+async function pull() {
+  const r = await getJSON('/api/dashboard');
+  if (!r.ok) return false;
+  const first = !D;
+  load(r.body);
+  if (!first) { render(); return true; }
+  setView(state.view);
+  if (P.get('open')) {
+    // Preview: open the model with the most even recorded effort split, and the costliest tree with children.
+    const spread = m => { const v = EFF_ORDER.filter(Boolean).map(e => m.eff[e] || 0), s = v.reduce((a, b) => a + b, 0); return s ? 1 - Math.max(...v) / s : -1; };
+    const m = O.models.slice().sort((a, b) => b.req - a.req).slice(0, 8).sort((a, b) => spread(b) - spread(a))[0];
+    const t = treesInView().find(x => x.kids.length);
+    if (m) state.openM.add(m.name); if (t) state.openT.add(t.root.id);
+    if (state.view === 'overview') { renderModels(); renderTrees(); }
+  }
+  return true;
+}
+const bootMsg = (cls, html) => { $('#boot').className = 'boot ' + cls; $('#bootMsg').innerHTML = html; };
+async function boot() {
+  for (;;) {
+    try {
+      const st = (await getJSON('/api/status')).body;
+      showSnap(st);
+      if (st.ready && await pull()) return;
+      if (st.lastError) bootMsg('err', `<b>Can't read lite.db yet.</b> ${esc(st.lastError)}. Retrying.`);
+    } catch { bootMsg('err', '<b>Dashboard server unreachable.</b> Retrying.'); }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+}
+// The server rebuilds every minute. Poll its small status and swap the snapshot when it changes.
+let syncing = false;
+async function sync(force) {
+  if (syncing || !D) return;
+  syncing = true;
+  try {
+    if (force) showSnap({ generatedAt: D.generatedAt, refreshing: true });
+    const st = (await getJSON(force ? '/api/refresh' : '/api/status', force ? { method: 'POST' } : undefined)).body;
+    if (st.generatedAt && st.generatedAt !== D.generatedAt) await pull();
+    showSnap(st);
+  } catch { refreshBtn.classList.add('stale'); refreshBtn.setAttribute('aria-busy', 'false'); }
+  finally { syncing = false; }
+}
+refreshBtn.addEventListener('click', () => sync(true));
+setInterval(() => sync(false), 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(false); });
+
+new ResizeObserver(() => O && state.view === 'overview' && renderOChart()).observe($('#oChart'));
+setView(state.view);
+boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sumodeus.langfuse-lite-dashboard</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__DASHBOARD__</string>
+    <string>serve</string>
+    <string>/Users/sumodeus/.local/share/langfuse-lite/lite.db</string>
+    <string>3308</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/sumodeus/.local/share/langfuse-lite</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>

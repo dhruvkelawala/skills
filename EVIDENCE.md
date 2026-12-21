@@ -11,6 +11,7 @@ Prove behavior through the runnable command or API and retain a sanitized transc
 | General thread capture | `instrumentation/threads/` | `T3_THREADS_CONFIG=<private> node instrumentation/threads/cli.mjs status` | `pass`, `backfill`, `recount`, `report` against the thread project | pass JSON with counts and timing, recount-versus-backend comparison as counts and hashes only, query output with thread IDs hashed |
 | issue-to-pr workflow | `skills/issue-to-pr/` | owning T3 build thread with opt-in config | existing pipeline and `scripts/observe.mjs` | real lifecycle markers, run-record owner/head and backend readback |
 | Outside research workflow | installed research skill | T3 research child with project hook | installed skill and `instrumentation/external.mjs` | artifact hash, source references, actual revision and live readback |
+| Langfuse Lite dashboard | `instrumentation/lite/dashboard.mjs` | `node instrumentation/lite/dashboard.mjs serve <absolute lite.db> 0` | `/`, `/api/dashboard`, `/api/status`, `POST /api/refresh` and a browser at 1440 and 360 px in both themes and both views | bound URL, snapshot build time, API latency, aggregate totals, console errors, `scrollWidth`, screenshots kept private |
 | Existing skill scripts | `skills/*/scripts`, `scripts` | documented Node command | each script's CLI | trimmed terminal transcript when behavior changes |
 
 ## Capture
