@@ -95,7 +95,8 @@ test("no skill text names a model", () => {
   const named = skillText.flatMap(({ path, text }) => [
     ...ids.filter((id) => text.includes(id)).map((id) => `${path}: ${id}`),
     // Decision models (gemini-decision-1, gpt-6-luna-decisions) are what decision-models compares, not models a skill runs on.
-    ...[...text.matchAll(modelShapes)].filter(([name]) => !/decision/i.test(name)).map(([name]) => `${path}: ${name}`),
+    // The quota summary's Antigravity pool key is a JSON path, not a model a skill runs on.
+    ...[...text.replaceAll("`providers.antigravity.pools.gemini`", "").matchAll(modelShapes)].filter(([name]) => !/decision/i.test(name)).map(([name]) => `${path}: ${name}`),
   ]);
   assert.deepEqual(named, []);
 });

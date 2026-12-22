@@ -34,6 +34,20 @@ Once a route is known unavailable, remember the reason and any reset time for th
 
 Slow progress alone does not establish unavailability. Findings, failed tests, missing review context, isolation failures, invalid output and incomplete coverage retain their existing handling. Fallback cannot turn any of those into a pass or discard an earlier finding.
 
+## Probe subscription quota
+
+```sh
+curl -fsS --max-time 2 http://127.0.0.1:8318/quota
+```
+
+This is the read-only, sanitized loopback summary (never call CLIProxyAPI's management API directly or read `~/.local/share/cliproxyapi/**`); if it is unreachable or a field is missing, skip it silently.
+
+| Family | Summary | Detail |
+| --- | --- | --- |
+| Claude | `providers.claude.effective_7d_used_pct`, the lowest weekly use across active accounts | `accounts[]`: `pct_5h`, `pct_7d`, `resets_5h_at`, `resets_7d_at`, `status` |
+| Codex | `providers.codex.effective_7d_used_pct` | `accounts[]`: `pct_7d`, `resets_7d_at` |
+| Antigravity | `providers.antigravity.pools.gemini` and `providers.antigravity.pools.third_party` | each pool: `pct_5h`, `pct_7d`, `resets_5h_at`, `resets_7d_at` |
+
 ## Autoreview
 
 Keep the existing helper and its isolation, target, base SHA, context and severity. After a confirmed availability failure, run that helper again with the available family's `--engine`, `--model` and supported `--thinking` flags. Rebuild engine-specific flags for the replacement. Use fresh report and status paths outside the checkout. This is a new attempt of the same review, not an extra review pass after a completed result.
