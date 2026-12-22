@@ -30,13 +30,15 @@ The alias table is the single source of truth for which instance and model id a 
 
 T3 expects one `orchestrator_capabilities` call per thread before the first `delegate_task`. Call it with `search` set to the router's `verify.search`. Read one fact from the result: whether the provider named in `verify.providerInstanceId` lists that model. Proxies re-export the same model under other providers, some under disguised ids, so other providers in the result are noise. The router's provider is the only candidate.
 
+The `antigravity` provider may list Claude, OpenAI/GPT or other non-Google (third-party) models. Never select one there, even when the proxy exposes it or another thread uses it: Antigravity runs only Google's own models, as [model-policy](../model-policy/SKILL.md) requires.
+
 When this thread already confirmed the same provider and model, skip the call.
 
 **Done when** you know whether the routed provider lists the model.
 
 ## 3. Start the work
 
-Send `delegate_task` or `t3_thread_launch` with the printed target and the brief.
+Send `delegate_task` or `t3_thread_launch` with the printed target and the brief. Before sending, check that a target on `antigravity` carries one of Google's own models; for any other model, go back to step 1 and use the router's target.
 
 When the routed provider does not list the model, or the call fails with `model_unavailable` or `provider_unavailable`, tell the user the provider, the model and the error, and hold that piece of work for their call. The same model on a different provider is a substitution too. model-policy's automatic fallback covers skill jobs; a model the user named waits for the user.
 
