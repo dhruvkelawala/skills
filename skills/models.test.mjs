@@ -122,6 +122,28 @@ test("every routed model has an instance and runs through its own family's insta
   assert.deepEqual(wrong, []);
 });
 
+test("Antigravity runs only Google models, and no Claude or GPT model routes to it", () => {
+  const all = [
+    ...Object.entries(aliases).map(([name, entry]) => [`alias ${name}`, entry]),
+    ...Object.entries(jobs).flatMap(([name, job]) => entriesOf(job).map(([key, entry]) => [`job ${name}.${key}`, entry])),
+  ];
+  const onAntigravity = all.filter(([, entry]) => [entry.driver, entry.engine].includes("antigravity"));
+  assert.ok(onAntigravity.length > 0, "found no antigravity entries");
+  assert.deepEqual(onAntigravity.filter(([, { model }]) => !model.startsWith("gemini-")).map(([label, { model }]) => `${label}: ${model}`), []);
+
+  // Every configured name and model id, plus ids no alias names, which route by family.
+  const queries = [
+    ...Object.entries(aliases).flatMap(([name, alias]) => [name, ...(alias.names ?? [])]),
+    ...all.map(([, { model }]) => model),
+    "claude-unlisted-9",
+    "gpt-unlisted-9",
+  ];
+  const targets = queries.map((query) => [query, route(query, undefined, config).delegate_task.target]);
+  const thirdParty = targets.filter(([, { model }]) => /^(?:claude|gpt)-/.test(model));
+  for (const family of ["claude-", "gpt-"]) assert.ok(thirdParty.some(([, { model }]) => model.startsWith(family)), family);
+  assert.deepEqual(thirdParty.filter(([, { providerInstanceId }]) => providerInstanceId === config.instances.antigravity.id), []);
+});
+
 test("each short name routes to exactly one alias", () => {
   const names = Object.entries(config.aliases).flatMap(([name, alias]) => [name, ...(alias.names ?? [])]);
   assert.equal(new Set(names).size, names.length);

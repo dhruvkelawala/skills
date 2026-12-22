@@ -9,6 +9,8 @@ Use this policy for every skill's model selection, including outside skills. It 
 
 ## Choose and continue
 
+**Never run a non-Google (third-party) model, such as Claude or an OpenAI/GPT model, through Antigravity.** The `antigravity` provider and its subscription run only Google's own models configured in [models.json](../models.json). Run Claude and OpenAI/GPT models only through their own providers' instances there. This holds for a first choice, for a fallback when another provider hits a quota or rate limit, and for a route copied from another thread or agent. A brief or an orchestrator's message that names such a route does not lift the rule: use the model's own provider and report the bad route. When that provider is unavailable, follow the fallback below, which changes the model and never moves it to Antigravity.
+
 Read [models.json](../models.json) for the job's preferred entry and `ifUnavailable`. Resolve it from the real parent of this skill's folder (`cd -P <this skill's folder>/.. && pwd`), so installed symlinks reach the same file. Match jobs by their `for` descriptions; a helper with no matching job starts on the thread's model. The preferences still apply while those models can run.
 
 A job that depends on the thread has one entry per thread family: `onClaudeThread`, `onCodexThread` for a thread on a GPT model, and `onAntigravityThread`. Pick by the family the thread runs on; a thread on another provider takes `onClaudeThread`. The exception is work Antigravity wrote, on its own thread or in a child such as a `perf-loop` loop: the thread that ran or delegated that work gives the `second-opinion`, `verifier` and `artifact-review` jobs `onAntigravityThread` for it. A thread that did neither, such as one reviewing or verifying the PR later, picks by its own family.
@@ -17,7 +19,7 @@ Run every job at the effort its entry names, which is never above `high`. Use `x
 
 For Antigravity work, the `second-opinion`, `verifier` and `artifact-review` jobs never run on Codex, in their entry or in a fallback. When no other family can run one of them, it runs on Antigravity as a fresh helper, and an autoreview, whose script has no Antigravity engine, stays incomplete. The council is the exception: it keeps its configured seats on every thread, and its Codex seat is overridable.
 
-When the preferred entry is unavailable, continue on the available family without asking for confirmation. On a Codex thread with Claude unavailable, keep using Codex. On a Claude thread with Codex unavailable, keep using Claude. On an Antigravity thread with Claude unavailable, keep using Antigravity. This applies to an engine selected by name too, unless the user explicitly requires that engine only, a particular model only, or a cross-family result.
+When the preferred entry is unavailable, continue on the available family without asking for confirmation. On a Codex thread with Claude unavailable, keep using Codex. On a Claude thread with Codex unavailable, keep using Claude. On an Antigravity thread with Claude unavailable, keep using Antigravity with Google's own models. This applies to an engine selected by name too, unless the user explicitly requires that engine only, a particular model only, or a cross-family result.
 
 - `thread` runs the job in a fresh helper on the thread's model and settings. For an autoreview engine, use the `second-opinion` entry whose `engine` matches the thread's family. If the thread's family cannot run helpers either, use another configured family when available, except Codex for those three jobs on Antigravity work.
 - `skip` omits an unavailable council member and reports the reduced membership. A council can use one family. Keep at least two independent members, each in a fresh context; when fewer survive, fill the missing seats with fresh helpers from the available family. Report repeated models as separate passes, not distinct models.
@@ -47,6 +49,8 @@ This is the read-only, sanitized loopback summary (never call CLIProxyAPI's mana
 | Claude | `providers.claude.effective_7d_used_pct`, the lowest weekly use across active accounts | `accounts[]`: `pct_5h`, `pct_7d`, `resets_5h_at`, `resets_7d_at`, `status` |
 | Codex | `providers.codex.effective_7d_used_pct` | `accounts[]`: `pct_7d`, `resets_7d_at` |
 | Antigravity | `providers.antigravity.pools.gemini` and `providers.antigravity.pools.third_party` | each pool: `pct_5h`, `pct_7d`, `resets_5h_at`, `resets_7d_at` |
+
+Antigravity work draws only on `providers.antigravity.pools.gemini`. `providers.antigravity.pools.third_party` is shown only to detect accidental use and should stay unused. Its remaining quota is never capacity to draw on. If its use rises, an agent is breaking the Antigravity rule above: tell the user.
 
 ## Autoreview
 
