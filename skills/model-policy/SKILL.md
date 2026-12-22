@@ -34,29 +34,19 @@ Once a route is known unavailable, remember the reason and any reset time for th
 
 Slow progress alone does not establish unavailability. Findings, failed tests, missing review context, isolation failures, invalid output and incomplete coverage retain their existing handling. Fallback cannot turn any of those into a pass or discard an earlier finding.
 
-## Check quota in long loops
-
-Check quota only in a long loop or multi-wave orchestrator, such as `/day`, `/hillclimb` or a multi-PR run: at each wave boundary, and before launching an optional review, verifier or mutation pass. Ordinary single-task sessions skip this section, and a loop never polls on every turn.
+## Probe subscription quota
 
 ```sh
 curl -fsS --max-time 2 http://127.0.0.1:8318/quota
 ```
 
-This read-only, sanitized summary is the only quota source: never call CLIProxyAPI's management API or read `~/.local/share/cliproxyapi/**`. If the request fails or times out, or a family's fields are missing, carry on without comment and rely on [Recognize unavailability](#recognize-unavailability).
+This is the read-only, sanitized loopback summary (never call CLIProxyAPI's management API directly or read `~/.local/share/cliproxyapi/**`); if it is unreachable or a field is missing, skip it silently.
 
-| Family | Weekly use | Also read |
+| Family | Summary | Detail |
 | --- | --- | --- |
-| Claude | `providers.claude.effective_7d_used_pct`, the lowest across active accounts, so one full account does not throttle the family while another has headroom | the active accounts' `pct_5h` and `resets_7d_at` |
-| Codex | `providers.codex.effective_7d_used_pct` | `pct_5h` and `resets_7d_at`, when present |
-| Antigravity | `pct_7d` in `providers.antigravity.pools.gemini` | that pool's `pct_5h`, `resets_7d_at` and `resets_5h_at` |
-
-Band each family separately by its weekly use, or by its 5-hour use when that is the tighter limit. For Claude, the 5-hour figure is likewise the lowest across active accounts.
-
-- **Under 75%:** work normally.
-- **75% to 90%, lean mode:** defer that family's optional passes, and push and verify a lane only when it is ready for its turn, with no early-push reviews or verifiers. An optional helper can instead move to another allowed family with more headroom.
-- **Over 90%, pause new work:** finish what is in flight, and launch no new lanes or optional passes on that family. Tell the user the percentage and reset time once, then wait for the reset or route to an allowed family with headroom.
-
-Routing for headroom still follows the Antigravity and Codex rules above and the user's explicit restrictions. Throttling never skips required CI, GitHub approval or the independent verdict on a risky PR. If a required check cannot run within the band, report the gap and pause; do not claim a pass.
+| Claude | `providers.claude.effective_7d_used_pct`, the lowest weekly use across active accounts | `accounts[]`: `pct_5h`, `pct_7d`, `resets_5h_at`, `resets_7d_at`, `status` |
+| Codex | `providers.codex.effective_7d_used_pct` | `accounts[]`: `pct_7d`, `resets_7d_at` |
+| Antigravity | `providers.antigravity.pools.gemini` and `providers.antigravity.pools.third_party` | each pool: `pct_5h`, `pct_7d`, `resets_5h_at`, `resets_7d_at` |
 
 ## Autoreview
 
