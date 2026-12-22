@@ -56,8 +56,9 @@ test("a job that depends on the thread covers Claude, Codex and Antigravity thre
   assert.deepEqual(jobs["artifact-review"].onAntigravityThread, { driver: "claudeAgent", model: "claude-fable-5-2", effort: "high" });
 });
 
-test("the perf, distill, bulk, build and research jobs run on their locked models, and reviewers pin high", () => {
-  assert.deepEqual(jobs["perf-loop"].use, { driver: "antigravity", model: "gemini-4-neon", effort: "high" });
+test("the perf, arena, distill, bulk, build and research jobs run on their locked models, and reviewers pin high", () => {
+  assert.deepEqual(jobs["perf-loop"].use, { driver: "claudeAgent", model: "claude-opus-5-6", effort: "high" });
+  assert.deepEqual(jobs["arena-antigravity"].use, { driver: "antigravity", model: "gemini-4-neon", effort: "high" });
   assert.deepEqual(jobs.distill.use, { driver: "claudeAgent", model: "claude-fable-5-2", effort: "high" });
   assert.deepEqual(jobs["bulk-classify"].use, { driver: "claudeAgent", model: "claude-haiku-5-5", effort: "medium" });
   assert.deepEqual(jobs["build-default"].use, { driver: "claudeAgent", model: "claude-opus-5-6", effort: "high" });
