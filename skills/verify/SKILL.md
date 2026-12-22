@@ -25,6 +25,8 @@ Dedupe by effect, keeping the most specific source. List the plan before running
 - Run commands from the repository root unless the source names a working directory.
 - Use non-interactive flags: `CI=1`, `--no-watch`, `--run`, `--ci`, or the runner's equivalent.
 - Run focused tests first when `--focused` is given, then stop. In full mode run lint and typecheck before tests, and build last.
+- Run each discovered command once: focused tests once per change, and the full suite once at the end. Do not re-run passing checks or add extra benchmarks or before-and-after comparisons unless asked or the tree changed.
+- Run independent checks in parallel where safe, and keep ad-hoc verification scripts short so slow commands do not stall the loop.
 - Capture the exit status and the last relevant lines of output for each command.
 - A command that cannot run because of a missing tool, service, environment variable, or network access is **could-not-run**, never a pass. Say what was missing.
 - Fix nothing here. Verification reports; repair belongs to the caller.
