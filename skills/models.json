@@ -13,9 +13,9 @@
     "pi": { "id": "pi" }
   },
   "aliases": {
-    "opus": { "names": ["claude"], "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+    "opus": { "names": ["claude"], "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
     "fable": { "driver": "claudeAgent", "model": "claude-fable-5-2", "effort": "high" },
-    "sonnet": { "driver": "claudeAgent", "model": "claude-sonnet-5-5", "effort": "high" },
+    "sonnet": { "driver": "claudeAgent", "model": "claude-sonnet-5-6", "effort": "high" },
     "haiku": { "driver": "claudeAgent", "model": "claude-haiku-5-5", "effort": "medium" },
     "sol": { "driver": "codex", "model": "gpt-6.1-sol", "effort": "high" },
     "astra": { "names": ["codex", "gpt"], "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" },
@@ -25,7 +25,7 @@
   "jobs": {
     "build-default": {
       "for": "the model a build thread launches on, from issue-to-pr and day, unless its work is perf, CI speed or optimization, and an arena candidate seat",
-      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "use": { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "perf-loop": {
@@ -50,7 +50,7 @@
     },
     "delulu-eval": {
       "for": "the delulu skill's replay eval: the agent under test, and a blind judge from another lab",
-      "agent": { "driver": "claudeAgent", "model": "claude-opus-5-5" },
+      "agent": { "driver": "claudeAgent", "model": "claude-opus-5-6" },
       "judge": { "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" },
       "ifUnavailable": "thread"
     },
@@ -62,27 +62,27 @@
     "artifact-review": {
       "for": "arena's independent judge and show-me-your-work's decision-trail audit",
       "onClaudeThread": { "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" },
-      "onCodexThread": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "onCodexThread": { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
       "onAntigravityThread": { "driver": "claudeAgent", "model": "claude-fable-5-2", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "reviewers": {
       "for": "/code-review's two reviewers",
-      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "use": { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "second-opinion": {
       "for": "autoreview, from another model family than the work's author, and never Astra on Antigravity work",
       "onClaudeThread": { "engine": "codex", "model": "gpt-6.3-astra", "effort": "high" },
-      "onCodexThread": { "engine": "claude", "model": "claude-opus-5-5", "effort": "high" },
-      "onAntigravityThread": { "engine": "claude", "model": "claude-opus-5-5", "effort": "high" },
+      "onCodexThread": { "engine": "claude", "model": "claude-opus-5-6", "effort": "high" },
+      "onAntigravityThread": { "engine": "claude", "model": "claude-opus-5-6", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "verifier": {
       "for": "ship verify's independent verdict on a risky PR, or when the user says verify",
       "onClaudeThread": { "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" },
-      "onCodexThread": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
-      "onAntigravityThread": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "onCodexThread": { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
+      "onAntigravityThread": { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
       "onTeammatePr": { "driver": "codex", "model": "gpt-6.3-astra", "effort": "high" },
       "ifUnavailable": "thread"
     },
@@ -97,7 +97,7 @@
     },
     "teammate-prep": {
       "for": "preparing the review of a teammate's PR",
-      "use": { "driver": "claudeAgent", "model": "claude-opus-5-5", "effort": "high" },
+      "use": { "driver": "claudeAgent", "model": "claude-opus-5-6", "effort": "high" },
       "ifUnavailable": "thread"
     },
     "research": {
