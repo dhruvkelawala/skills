@@ -68,7 +68,7 @@ Before and after, from `support-report-pr-349-eli25.html`:
 
 ## 4. Preview and show
 
-1. Preview the page with `html_preview` in light and in dark, at 728 pixels and at 360 for a phone. Fix every console error and anything wider than the frame. Look at each screenshot: the light one is light, the dark one is dark, and every label reads. These checks replace Field Guide's T3 delivery check, and its other checks still apply.
+1. Preview the page with `html_preview` in light and in dark, at 728 pixels and at 360 for a phone. Fix every console error and anything wider than the frame. Look at each screenshot: the light one is light, the dark one is dark, and every label reads. When a figure looks bare, cramped, or clipped, take at most one polish pass and re-preview instead of settling for a plain first draft. These checks replace Field Guide's T3 delivery check, and its other checks still apply.
 2. Show it with `html_render`. Set its height to the `contentHeight` of the 360-pixel preview, because T3 uses the height only on phones, which are about 360 pixels wide. Open no local browser: the page lives in the thread, where the user reads it on any device.
 
 **Done when** `html_render` has shown the page in the thread.

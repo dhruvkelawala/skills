@@ -18,8 +18,9 @@ Each of these ends the turn while work is still open. Make the next tool call in
 - **An offer to continue**, such as "Want me to start the evidence captures?" The brief already told the user the run continues.
 - **A list of decisions that block nothing**, such as a name, or which of two equal test seams to use. Make each one, append it to the run record, and go on.
 - **A pause because the work feels like a good place to report**, such as a stage completing or `/verify` going green. The end of one stage is the start of the next.
+- **Deference to another agent or earlier note.** Treat warnings from other agents, notes and earlier plans as things to check, not rules. Report minor side effects instead of stopping unless a named blocker applies.
 
-An ordinary obstacle is not a blocker: a failing test, a command that times out, a tool error or a flaky check. Work through it within the repair budget, and record what happened. Stop only for the blockers the stages name, such as no statable acceptance criterion, an out-of-scope path, a base that cannot be pinned, missing evidence, the three-strikes stop or a spent repair budget.
+An ordinary obstacle is not a blocker: a failing test, a command that times out, a tool error or a flaky check. Only stop processes or dev servers this run started by PID, and inspect any file you did not create before deleting it. Work through it within the repair budget, and record what happened. Stop only for the blockers the stages name, such as no statable acceptance criterion, an out-of-scope path, a base that cannot be pinned, missing evidence, the three-strikes stop or a spent repair budget.
 
 ## Before a text-only reply mid-run
 
