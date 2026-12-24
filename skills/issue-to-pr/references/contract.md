@@ -23,13 +23,29 @@ The detail behind [stage 1](../SKILL.md#1-pin-the-contract). Step numbers match 
 
    To launch a build's thread, call `t3_thread_launch` with `message` set to `/issue-to-pr <n>` and this run's flags, and `workspaceStrategy` set to `{"type": "worktree", "baseRef": "<base branch>", "branch": "<branch>", "startFromOrigin": true}`, and `modelSelection` from the `build-default` job in the models file, `models.json` in the real directory that holds this skill's folder (`cd -P <this skill's folder>/.. && pwd`). When the issue's work is perf, CI speed or optimization, use the `perf-loop` job instead. `node <this skill's folder>/../t3-orchestration/route.mjs <entry model> <entry effort>` prints it as `t3_thread_launch.modelSelection`. A model the user names for the build replaces the job. A build started from the 10:00 report or in spec mode starts this way too.
 
-## Step 5: product description
+## Step 5: principles, threat model and product description
 
-5. Look for a `/product-description` output (`README.md`, `goal.md` and `glossary.md`) through paths named in `AGENTS.md` or `EVIDENCE.md` and in sibling directories. When one exists for this product, read it and the touched feature documents, use their setup, action and expected result to make vague issue text concrete, and record their paths and source commit. Flag claims that conflict with the issue or the code.
+5. Look for the repo's own principles at `base_sha`, in `docs/` and at the repo root:
+   - **`SECURITY.md`** is the threat model: what the product protects, from whom, and what it documents as a non-threat. A file that only says how to report a vulnerability holds no threat model.
+   - **`PRODUCT.md`** says who the product is for and what it should and shouldn't do.
+   - **`DESIGN.md`** holds the design rules the change must follow.
+
+   Read each one that exists, both copies when a name is in both places, and record its path and source commit. Flag where two copies disagree. When none exists, continue without them.
+
+   Then look for a `/product-description` output (`README.md`, `goal.md` and `glossary.md`) through paths named in `AGENTS.md` or `EVIDENCE.md` and in sibling directories. When one exists for this product, read it and the touched feature documents, use their setup, action and expected result to make vague issue text concrete, and record their paths and source commit.
+
+   Flag claims in any of these documents that conflict with the issue or the code.
 
 ## Step 6: the contract and its risks
 
 6. Read enough code to state the contract: in-scope paths, out-of-scope items, acceptance criteria, any human gate the work item names, and for each criterion the surface it lands on and the capture that will prove it.
+
+   Use what step 5 found for both the criteria and the risks:
+   - A criterion that touches a boundary in the threat model says how that boundary holds. A criterion for product or interface behaviour follows `PRODUCT.md` and `DESIGN.md`.
+   - Spend `Risks:` lines on threats the model names. When it documents something as a non-threat, add no criterion, risk or hardening for it, and quote that line with its path above `Acceptance criteria:`, so reviewers see why it is missing.
+   - A non-threat holds only while its stated assumption does. When the change breaks that assumption, such as exposing a local-only service to the network, treat it as a risk. A threat the model doesn't mention is still open, so judge it from the code.
+
+   The threat model shapes only the criteria and risks. Every review, proof, ship rule and merge gate still applies.
 
    After `Acceptance criteria:`, write `Risks:`. Ask five questions about the touched code:
    - **Other states.** What other states can this be in: empty, last item, retry, correction, restart, two at once?
