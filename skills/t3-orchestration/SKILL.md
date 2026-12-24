@@ -42,6 +42,17 @@ Send `delegate_task` or `t3_thread_launch` with the printed target and the brief
 
 When the routed provider does not list the model, or the call fails with `model_unavailable` or `provider_unavailable`, tell the user the provider, the model and the error, and hold that piece of work for their call. The same model on a different provider is a substitution too. model-policy's automatic fallback covers skill jobs; a model the user named waits for the user.
 
+### Goal-first briefs
+
+When the target is the `build-default` job's model at `high`, brief the outcome and let the child plan its own route. Give it:
+
+- **Goal:** the result the user wants, and why.
+- **Data sources:** the issue, docs, code paths, records or URLs that hold the facts.
+- **Acceptance bar:** the checks and evidence that show the work is done.
+- **Hard guardrails:** the required verification, review and merge gates, [model-policy](../model-policy/SKILL.md) with its Antigravity rule, the base branch and PR target, and what is out of scope.
+
+These replace step-by-step file choreography, such as which file to open or edit next. Name a file only as a data source or a scope limit. State every guardrail in full: the freedom covers the route, never a verification, review or merge gate. A skill that sets its own brief or launch message keeps it.
+
 **Done when** the child is running on the routed target, or the user knows exactly which route failed.
 
 ## Updating the routes
