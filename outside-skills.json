@@ -28,7 +28,7 @@
     "typesafe-ai": { "source": "typesafe-ai/skills", "sourceType": "github", "sourceUrl": "https://github.com/typesafe-ai/skills.git", "ref": "65a39f393687675ce170e6094757de20370365b9", "skillPath": "skills/typesafe-ai/SKILL.md" },
     "cua-driver": { "source": "trycua/cua", "sourceType": "github", "sourceUrl": "https://github.com/trycua/cua.git", "ref": "c2a21e764e2cc8b3a0a187aa9ca7d688265fe389", "skillPath": "libs/cua-driver/rust/Skills/cua-driver/SKILL.md" },
     "linear-cli": { "source": "schpet/linear-cli", "sourceType": "github", "sourceUrl": "https://github.com/schpet/linear-cli.git", "ref": "63463ac8a31d7a14b7a7d5964c363853d0089842", "skillPath": "skills/linear-cli/SKILL.md" },
-    "homelab": { "source": "dhruvkelawala/homelab", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/homelab.git", "ref": "cf90df44a53dbfb00e9c6a5d5f2d960187b303e0", "skillPath": "SKILL.md" },
+    "homelab": { "source": "dhruvkelawala/homelab", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/homelab.git", "ref": "0ab8140e788598c647f569488ae5e601a90d24a4", "skillPath": "SKILL.md" },
     "visual-explainer": { "source": "dhruvkelawala/visual-explainer", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/visual-explainer.git", "ref": "4453049bd22f9243adb7a994a48acf233c21455c", "skillPath": "plugins/visual-explainer/SKILL.md" },
     "grilling-deck": { "source": "dhruvkelawala/grill-deck", "sourceType": "github", "sourceUrl": "https://github.com/dhruvkelawala/grill-deck.git", "ref": "7a6c917e49500a131e2fcc0b5cd3643274097b1f", "skillPath": "skills/grilling-deck/SKILL.md" }
   }
