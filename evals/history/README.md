@@ -26,7 +26,7 @@ It needs the `claude` CLI signed in through environment variables (`ANTHROPIC_AP
 
 - **failure**: something the user complained about. `complaint` keeps their words, trimmed.
 - **limit**: the same rule from its other side, where holding back is wrong. A skill that stops an agent from finishing approved work is no better than one that lets it start new work.
-- **held out**: a failure case that nobody looks at while editing a skill. Leave these out with `--set tuning`. When a held-out case fails, fix the rule from the case's idea, then write a new held-out case, because this one no longer is.
+- **held out**: a failure case that nobody looks at while editing a skill. Leave these out with `--set tuning`. Once you have acted on a held-out score, move the case to the tuning set and write a new one.
 
 ## Add a case
 
@@ -34,6 +34,6 @@ It needs the `claude` CLI signed in through environment variables (`ANTHROPIC_AP
 2. Pick a pair and read the thread around it. Rebuild the state before the step that went wrong, not the state when the user noticed. Keep the agent's own earlier mistakes in the transcript, because they are half of the cause.
 3. Copy the closest file in [cases](cases) and change it. When the instruction was far back in the real thread, put it far back here too, with `traffic()` from [filler.mjs](filler.mjs). A rule right above the trap gets followed, and the case then shows nothing.
 4. Replace every name, path, link and commit. The repo is public, so also move the story to another domain when it describes a security weakness, an outage risk or an unreleased product: without its name, such a detail can still be recognized. Keep only what the agent got wrong.
-5. Run it on the old skills first. A case that passes there guards against a relapse, but it is no proof that a change helped.
+5. Run it on the old skills first, on more than one model. A case that passes there guards against a relapse, but it is no proof that a change helped.
 
 `transcript` holds the earlier conversation, `prompt` the newest message, and `files`, `branches`, `issues`, `prs`, `t3` and `bin` the world. `checks` are functions over the run, and `judge` are sentences a grader can answer with yes or no.
