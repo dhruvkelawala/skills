@@ -28,10 +28,10 @@ The stage 5 reset starts this thread again in a fresh context, with a message na
 
 ## Predecessor moved
 
-1. Run `git fetch origin`. The new base is the predecessor's head branch, or the default branch when the predecessor merged. When it closed without merging, record `blocked: predecessor closed` and stop.
+1. Run `git fetch origin`. The new base is the predecessor's head branch, or the branch the predecessor merged into. When it closed without merging, record `blocked: predecessor closed` and stop.
 2. Move only this layer's commits: `git rebase --onto <new base ref> <base_sha> <branch>`. Use this in a gh-stack-tracked stack too, so the predecessor branches are never rewritten. Resolve any conflicts.
 3. Compare `git rev-parse HEAD^{tree}` with the recorded tree. When they are the same, as after the predecessor squash-merged, the earlier tests and reviews still hold. Otherwise run the focused tests for the touched paths.
-4. Push only this branch: `git push --force-with-lease origin <branch>`. When the predecessor merged and GitHub did not retarget the PR, run `gh pr edit <n> --base <default-branch>` (REST: `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -f base=<default-branch>`).
+4. Push only this branch: `git push --force-with-lease origin <branch>`. When the predecessor merged and GitHub did not retarget the PR, run `gh pr edit <n> --base <the branch it merged into>` (REST: `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -f base=<the branch it merged into>`).
 5. Record the new `base_ref`, `base_sha`, `head` and `tree`. Run the base and file-count checks from [stacks](stacks.md), and refresh the PR body for the new head, [check it](pr-body.md#the-check), and update it with `gh pr edit --body-file` (REST: `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>`).
 
 Then run stage 6 once.
