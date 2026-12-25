@@ -119,7 +119,7 @@ if (!state.graphql && args[0] === "api" && args[1] === "graphql") {
   fail(JSON.stringify({ errors: [{ type: "RATE_LIMITED", code: "graphql_rate_limit", message: limit }] }), "gh: " + limit);
 }
 if (args[0] === "repo" && args[1] === "view") answer({ defaultBranchRef: { name: "main" }, isArchived: Boolean(state.archived) });
-if (args[0] === "api" && args[1] === "graphql") answer({ data: { repository: state.branch } });
+if (args[0] === "api" && args[1] === "graphql") answer({ data: { repository: state.branches?.[args.find((a) => a.startsWith("b="))?.slice(2)] ?? state.branch } });
 if (args[0] === "pr" && args[1] === "list" && flag("--state") === "merged") {
   answer(state.merged.filter((p) => p.headRefName === flag("--head")).map((p) => ({ headRefOid: p.headRefOid })));
 }
@@ -390,6 +390,19 @@ test("run: a base commit the head lacks holds the PR when it changes one of the 
     ceiling: { number: 7, blocker: "main has 2 commits this head lacks that change sample.txt; rebase onto main, push, wait for required checks, then run again" },
     stackStop: null,
   });
+});
+
+test("run: a PR into an integration branch is checked against that branch, its drift and its rules, and the default branch's rules still hold", (t) => {
+  const { git, cli, state, setState } = fixtureGitHub(t, { graphql: true, baseAhead: 1, baseFiles: [{ filename: "sample.txt" }] });
+  git("branch", "v2", "main");
+  const { pr } = state();
+  setState({ pr: { ...pr, base: { ...pr.base, ref: "v2" } } });
+  assert.match(cli("run", "7").ceiling?.blocker ?? "no ceiling", /^v2 has 1 commit this head lacks that change sample\.txt; rebase onto v2/);
+  const asksForReview = rules({ requiredApprovingReviewCount: 1, pattern: "x" });
+  setState({ baseAhead: 0, branches: { v2: asksForReview } });
+  assert.deepEqual(cli("run", "7").ceiling, REVIEW_WAIT, "the integration branch asks for a review");
+  setState({ branches: { main: asksForReview } });
+  assert.deepEqual(cli("run", "7").ceiling, REVIEW_WAIT, "the default branch asks for a review");
 });
 
 test("run: a capped compare recovers real base changes, including both names of a rename", (t) => {
