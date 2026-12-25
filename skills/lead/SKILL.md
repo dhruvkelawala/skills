@@ -1,6 +1,6 @@
 ---
 name: lead
-description: "Read when another thread messages you, after a Stop, and before you report progress, PRs, quota or cost, compare numbers, or start a thread."
+description: "Read when another thread messages you, after a Stop, and before replying on PRs, progress, numbers, comparisons, what a run takes, or a new thread."
 ---
 
 # Lead
