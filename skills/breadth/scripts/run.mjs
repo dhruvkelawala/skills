@@ -349,8 +349,18 @@ function redact(text) {
   const cleaned = text
     .replace(/(bearer\s+)[^\s"',}]+/gi, "$1<redacted>")
     .replace(/((?:api[-_]?key|token|secret|password)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, "$1<redacted>")
-    .replace(/\b(sk|key|oc)[-_][A-Za-z0-9_-]{12,}/g, "<redacted>");
-  return holdsSecret(cleaned) ? "the error held a secret, so it is not shown" : cleaned;
+    .replace(/(:\/\/[^\s:/@]+:)[^\s/@]+@/g, "$1<redacted>@")
+    .replace(/\b(sk|key|oc|gh[pousr]|github_pat|glpat|npm|hf)[-_][A-Za-z0-9_-]{12,}/g, "<redacted>");
+  return holdsSecret(cleaned) ? "(held a secret, so it is not shown)" : cleaned;
+}
+
+// A report keeps its wording: only a line that holds a secret changes.
+function redactReport(text) {
+  return text
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, "<redacted private key>")
+    .split("\n")
+    .map((line) => (holdsSecret(line) ? redact(line) : line))
+    .join("\n");
 }
 
 const MAX_SKIPPED_NAMES = 100;
@@ -472,7 +482,7 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
         error: error ? redact(error).trim().slice(-1000) : null,
         exitCode,
         elapsedMs: Date.now() - started,
-        body: status === "ok" ? report : texts.map(({ text }) => text).join("\n\n").trim(),
+        body: redactReport(status === "ok" ? report : texts.map(({ text }) => text).join("\n\n").trim()),
         ...seen,
       });
     };

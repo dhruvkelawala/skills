@@ -25,7 +25,9 @@ const finish = (reason, messageID = "m1") => emit("step_finish", { part: { messa
 const prompt = fs.readFileSync(0, "utf8");
 const angle = prompt.match(/# Your angle\\n\\n\\*\\*(.+)\\*\\*/)[1];
 const walk = (dir) => fs.readdirSync(dir, { recursive: true }).map(String).sort();
-log({ at: "start", time: Date.now(), angle, prompt, args, env: process.env, files: walk(process.cwd()), config: JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME, "opencode", "opencode.json"), "utf8")) });
+// Only the settings the tests read: the caller's own keys stay out of the log.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(XDG|OPENCODE)_/.test(name) && !/KEY/.test(name)));
+log({ at: "start", time: Date.now(), angle, prompt, args, env, files: walk(process.cwd()), config: JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME, "opencode", "opencode.json"), "utf8")) });
 const rateLimit = (nextRetryAt) => emit("retry", { attempt: 2, nextRetryAt, error: { type: "provider.rate-limit", message: "Rate limit exceeded", status: 429 } });
 if (/hangs/.test(angle)) {
   const server = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: "inherit" });
@@ -70,8 +72,11 @@ if (/hangs/.test(angle)) {
   fs.writeSync(1, 'null\\nnot json\\n{"type":"text"}\\n');
   text("m1", "still fine");
   finish("stop");
+} else if (/quotes a secret/.test(angle)) {
+  text("m1", "First finding.\\n\\nThe config sets Authorization: Bearer " + "tok".repeat(10) + " on line 4.\\n\\n-----BEGIN PRIVATE KEY-----\\nkeykeykey\\n-----END PRIVATE KEY-----\\n\\nLast finding: the token: field is optional.");
+  finish("stop");
 } else if (/cut off/.test(angle)) {
-  text("m1", "The answer is");
+  text("m1", "The answer is\\nBearer " + "tok".repeat(10));
   finish("length");
 } else if (/writes a file/.test(angle)) {
   emit("tool_use", { part: { tool: "write", state: { status: "completed" } } });
@@ -257,10 +262,10 @@ test("a finished run leaves one report per worker and a manifest, and nothing el
 
 test("one worker's failure is recorded with its cause while the others still report", (t) => {
   const box = sandbox(t);
-  const result = box.run(["fine", "provider error", "crashes", "says nothing", "cut off", "writes a file", "limited forever", "limited until tomorrow", "leaks", "odd events", "odd error"]);
+  const result = box.run(["fine", "provider error", "crashes", "says nothing", "cut off", "writes a file", "limited forever", "limited until tomorrow", "leaks", "odd events", "odd error", "quotes a secret"]);
   assert.equal(result.status, 1, result.stderr);
   const { workers, counts } = box.manifest();
-  assert.deepEqual(counts, { ok: 2, failed: 7, "rate-limited": 2 });
+  assert.deepEqual(counts, { ok: 3, failed: 7, "rate-limited": 2 });
   const errors = Object.fromEntries(workers.map(({ angle, error }) => [angle, error]));
   assert.equal(errors.fine, null);
   assert.match(errors["provider error"], /^rejected Authorization/);
@@ -273,7 +278,8 @@ test("one worker's failure is recorded with its cause while the others still rep
   assert.equal(workers[2].exitCode, 3);
   assert.match(readFileSync(workers[4].outputPath, "utf8"), /did not finish[\s\S]*The answer is/);
   const everything = result.stdout + result.stderr + readdirSync(box.out).map((name) => readFileSync(join(box.out, name), "utf8")).join("");
-  assert.doesNotMatch(everything, /abc\.def-123|sk-abcdef|toktok|hunter2|ghp_/);
+  assert.doesNotMatch(everything, /abc\.def-123|sk-abcdef|toktok|hunter2|ghp_|keykey/);
+  assert.match(readFileSync(workers.at(-1).outputPath, "utf8"), /First finding\.[\s\S]*The config sets Authorization: Bearer <redacted> on line 4\.[\s\S]*Last finding: the token: field is optional\./);
 });
 
 test("a worker past --timeout is killed with its server, and what it wrote is kept", async (t) => {
