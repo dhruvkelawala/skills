@@ -147,10 +147,13 @@ test("startup, resume and compact restore role and MCP instructions without a ha
   const { install, session, notes } = fixture(t);
   install("--lead-name", "Pilot", "--project", "Atlas");
   const rule = /Every build, fix, or infra task.*fresh visible T3 thread.*t3_thread_launch.*never.*delegate_task.*only for read-only reviews and research/;
+  const routing = /A one-off model or effort pick applies only to that task\. Keep the default builder and reviewer routing for all other work unless the user explicitly changes the default\./;
   assert.match(read(notes), rule);
+  assert.match(read(notes), routing);
   for (const source of ["startup", "resume", "compact"]) {
     const context = session(source);
     assert.match(context, rule);
+    assert.match(context, routing);
     assert.match(context, /Pilot.*Atlas.*Delegate.*builder/);
     assert.match(context, /orchestrator_capabilities.*t3_thread_list.*t3_thread_send.*t3_thread_launch/);
     assert.match(context, /active lead record/);

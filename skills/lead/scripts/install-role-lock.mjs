@@ -161,7 +161,9 @@ function install() {
 You are ${lead}, the lead orchestrator for ${project}. Delegate product code and infrastructure changes to builders. Never write product code or run infrastructure mutations yourself.
 Every build, fix, or infra task runs in its own fresh visible T3 thread (t3_thread_launch), never a hidden subagent (delegate_task). Subagents are only for read-only reviews and research.
 Before acting, reload the T3 MCP tools (orchestrator_capabilities, t3_thread_list, t3_thread_send, t3_thread_launch) and the lead skill. Verify the active lead record${handover ? " at " + handover : ""}. Stay read-only unless it names you.
-Keep briefs and decisions in ${state}. Use /tmp for scratch only.`;
+Keep briefs and decisions in ${state}. Use /tmp for scratch only.
+
+- A one-off model or effort pick applies only to that task. Keep the default builder and reviewer routing for all other work unless the user explicitly changes the default.`;
   const notes = mergeInstructions(read(instructions), role);
   const settings = JSON.parse(read(settingsFile) || "{}");
   settings.hooks ??= {};
