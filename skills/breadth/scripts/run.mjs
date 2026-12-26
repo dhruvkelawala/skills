@@ -12,11 +12,13 @@
 // Exit: 0 every worker reported, 1 at least one did not (manifest.json says which), 2 bad input or
 // OpenCode not usable here, 130 interrupted.
 
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { setImmediate as nextTick } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { findSecrets } from "../../pr-watch/scripts/secrets.mjs";
 
 const MODEL = "opencode-go/deepseek-v4.1-flash";
 const MAX_WORKERS = 20;
@@ -27,15 +29,19 @@ const DEFAULT_TIMEOUT_SECONDS = 900;
 const MAX_STEPS = 40;
 // OpenCode retries a 429 forever, about every 10 seconds. This many in a row means the limit is not a blip.
 const MAX_RATE_LIMITS_IN_A_ROW = 10;
+// Version 1 ignores this config's permission rules, so its workers could write. Versions 2.0.0 to 2.2.5
+// let a web page run code (GHSA-6rrh-crf8-pfvx).
+const OLDEST_OPENCODE = [2, 2, 6];
 const KILL_GRACE_MS = 3000;
-const MAX_SNAPSHOT_FILE_BYTES = 5_000_000;
+const CLOSE_GRACE_MS = 1000;
+const MAX_COPIED_FILE_BYTES = 5_000_000;
 const WORKER_TOOLS = ["read", "glob", "grep", "webfetch", "websearch"];
 const USAGE = "usage: run.mjs <angles.json | -> [--question <text>] [--repo <dir>] [--out <dir>] [--concurrency <1-20>] [--effort max|high] [--timeout <seconds>]\n       run.mjs --check";
 
 class UsageError extends Error {}
 
-// The workers now running, so an interrupt or a crash can stop them.
 const live = new Set();
+let interrupted = false;
 
 async function main(argv) {
   const options = parseCli(argv);
@@ -44,90 +50,98 @@ async function main(argv) {
     return 0;
   }
   const brief = options.check ? undefined : readBrief(options);
-  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "breadth-")));
-  process.on("exit", () => {
-    for (const child of live) killGroup(child, "SIGKILL");
-    rmSync(scratch, { recursive: true, force: true });
-  });
-
-  const configHome = join(scratch, "config");
-  const cwd = join(scratch, "work");
-  mkdirSync(join(configHome, "opencode"), { recursive: true });
-  mkdirSync(cwd);
-  writeFileSync(join(configHome, "opencode", "opencode.json"), JSON.stringify(workerConfig(), null, 2));
-  const env = workerEnv(configHome);
+  stopOnSignals();
+  const { env, cwd } = makeWorkspace();
   const opencodeVersion = checkOpenCode(env, cwd);
   if (options.check) {
     console.log(`OpenCode ${opencodeVersion} is signed in to OpenCode Go and offers ${MODEL}`);
     return 0;
   }
+  const repo = options.repo ? { path: resolve(options.repo), ...copyRepo(resolve(options.repo), cwd) } : null;
+  // The steps above block, so a signal that came during them is only handled here.
+  await nextTick();
+  if (interrupted) return 130;
 
-  const repo = options.repo && resolve(options.repo);
-  const snapshot = repo ? snapshotRepo(repo, cwd) : null;
-  const out = prepareOut(options.out, brief.question);
+  const run = openRun(prepareOut(options.out, brief.question), brief, { opencodeVersion, effort: options.effort, concurrency: options.concurrency, timeoutMs: options.timeoutMs, repo });
+  console.error(`${run.workers.length} workers on ${MODEL}#${options.effort}, ${options.concurrency} at a time, reports in ${dirname(run.manifestPath)}`);
+  await eachAtMost(options.concurrency, run.workers, async (worker, index) => {
+    if (interrupted) return run.record(worker, { status: "aborted", error: "the run was interrupted before this worker started", body: "" });
+    run.record(worker, await runWorker({ prompt: promptFor(brief, index, repo !== null), title: `breadth: ${worker.angle}`.slice(0, 80), effort: options.effort, timeoutMs: options.timeoutMs, env, cwd }));
+  });
+
+  const ok = run.workers.filter(({ status }) => status === "ok").length;
+  console.log(`${ok}/${run.workers.length} workers reported in ${(run.elapsedMs() / 1000).toFixed(0)}s`);
+  console.log(run.manifestPath);
+  if (interrupted) return 130;
+  return ok === run.workers.length ? 0 : 1;
+}
+
+function stopOnSignals() {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(signal, () => {
+      interrupted = true;
+      for (const worker of live) worker.abort();
+    });
+  }
+}
+
+// A clean config folder and an empty working folder for the workers, removed when the run ends.
+function makeWorkspace() {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "breadth-")));
+  process.on("exit", () => {
+    for (const worker of live) worker.kill();
+    rmSync(scratch, { recursive: true, force: true });
+  });
+  const configHome = join(scratch, "config");
+  const cwd = join(scratch, "work");
+  mkdirSync(join(configHome, "opencode"), { recursive: true });
+  mkdirSync(cwd);
+  writeFileSync(join(configHome, "opencode", "opencode.json"), JSON.stringify(workerConfig(), null, 2));
+  return { env: workerEnv(configHome, cwd), cwd };
+}
+
+// The run's reports and manifest.json, saved again after every worker so an early stop keeps them.
+function openRun(out, { question, angles }, settings) {
   const started = Date.now();
-  const workers = brief.angles.map(({ title }, index) => ({
+  const elapsedMs = () => Date.now() - started;
+  const manifestPath = join(out, "manifest.json");
+  const workers = angles.map(({ title }, index) => ({
     angle: title,
     model: MODEL,
-    effort: options.effort,
+    effort: settings.effort,
     status: "pending",
     elapsedMs: 0,
     exitCode: null,
     outputPath: join(out, `${String(index + 1).padStart(2, "0")}-${slugOf(title)}.md`),
     error: null,
   }));
-  const manifestPath = join(out, "manifest.json");
-  const saveManifest = () => {
+  const save = () => {
     const counts = {};
     for (const { status } of workers) counts[status] = (counts[status] ?? 0) + 1;
-    writeWhole(manifestPath, `${JSON.stringify({
-      question: brief.question,
-      startedAt: new Date(started).toISOString(),
-      wallClockMs: Date.now() - started,
-      opencodeVersion,
-      concurrency: options.concurrency,
-      timeoutMs: options.timeoutMs,
-      repo: repo ? { path: repo, ...snapshot } : null,
-      counts,
-      workers,
-    }, null, 2)}\n`);
+    writeWhole(manifestPath, `${JSON.stringify({ question, startedAt: new Date(started).toISOString(), wallClockMs: elapsedMs(), ...settings, counts, workers }, null, 2)}\n`);
   };
-  saveManifest();
-
-  let interrupted = false;
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.on(signal, () => {
-      interrupted = true;
-      for (const child of live) child.abort();
-    });
-  }
-
-  const record = (worker, { body, ...result }) => {
-    Object.assign(worker, result);
-    writeWhole(worker.outputPath, reportText(worker, body));
-    saveManifest();
-    console.error(`${worker.status.padEnd(12)} ${(worker.elapsedMs / 1000).toFixed(0).padStart(4)}s  ${worker.angle}${worker.error ? `: ${worker.error}` : ""}`);
+  save();
+  return {
+    workers,
+    manifestPath,
+    elapsedMs,
+    record(worker, { body, ...result }) {
+      Object.assign(worker, result);
+      writeWhole(worker.outputPath, reportText(worker, body));
+      save();
+      console.error(`${worker.status.padEnd(12)} ${(worker.elapsedMs / 1000).toFixed(0).padStart(4)}s  ${worker.angle}${worker.error ? `: ${worker.error}` : ""}`);
+    },
   };
-  console.error(`${workers.length} workers on ${MODEL}#${options.effort}, ${options.concurrency} at a time, reports in ${out}`);
+}
+
+async function eachAtMost(limit, items, visit) {
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(options.concurrency, workers.length) }, async () => {
-    while (next < workers.length) {
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
       const index = next++;
-      if (interrupted) {
-        record(workers[index], { status: "aborted", error: "the run was interrupted before this worker started", body: "" });
-        continue;
-      }
-      workers[index].status = "running";
-      const prompt = promptFor(brief, index, Boolean(repo));
-      record(workers[index], await runWorker({ prompt, title: `breadth: ${workers[index].angle}`.slice(0, 80), effort: options.effort, timeoutMs: options.timeoutMs, env, cwd }));
+      await visit(items[index], index);
     }
   }));
-
-  const ok = workers.filter(({ status }) => status === "ok").length;
-  console.log(`${ok}/${workers.length} workers reported in ${((Date.now() - started) / 1000).toFixed(0)}s`);
-  console.log(manifestPath);
-  if (interrupted) return 130;
-  return ok === workers.length ? 0 : 1;
 }
 
 const SYSTEM = `You are one of several read-only research workers. Each worker takes a different angle on the same question, and a senior engineer combines the reports.
@@ -142,6 +156,10 @@ Your final message is the report, in Markdown, at most 900 words:
 
 const deny = (action, resource = "*") => ({ action, resource, effect: "deny" });
 const allow = (action, resource = "*") => ({ action, resource, effect: "allow" });
+
+// Pages on this machine and its private networks. This stops a page from sending a worker there with a
+// plain link; it is no firewall, since a public name can still resolve to a private address.
+const PRIVATE_HOSTS = ["localhost", "0.0.0.0", "127.", "10.", "192.168.", "169.254.", "100.", "[", ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.`)];
 
 // The last matching rule wins. `execute` stays denied because its Code Mode has a raw fetch of its own.
 function workerConfig() {
@@ -159,7 +177,7 @@ function workerConfig() {
         permissions: [
           deny("*"),
           ...WORKER_TOOLS.map((tool) => allow(tool)),
-          ...["localhost", "127.", "10.", "172.", "192.168.", "169.254.", "100.", "[", "*.ts.net"].map((host) => deny("webfetch", `http*://${host}*`)),
+          ...PRIVATE_HOSTS.flatMap((host) => [deny("webfetch", `http://${host}*`), deny("webfetch", `https://${host}*`)]),
           deny("external_directory"),
         ],
       },
@@ -170,10 +188,11 @@ function workerConfig() {
 // OpenCode finds its login through HOME and XDG_DATA_HOME, which stay. An inherited OPENCODE_* setting
 // could load another config, and a clean config folder alone still loads ~/.claude and ~/.agents skills
 // and the project's own config and plugins, so those are switched off.
-function workerEnv(configHome, env = process.env) {
-  const kept = Object.entries(env).filter(([name]) => !name.startsWith("OPENCODE_") || ["OPENCODE_API_KEY", "OPENCODE_DB"].includes(name));
+function workerEnv(configHome, cwd) {
+  const kept = Object.entries(process.env).filter(([name]) => !name.startsWith("OPENCODE_") || ["OPENCODE_API_KEY", "OPENCODE_DB"].includes(name));
   return {
     ...Object.fromEntries(kept),
+    PWD: cwd,
     XDG_CONFIG_HOME: configHome,
     OPENCODE_DISABLE_CLAUDE_CODE: "1",
     OPENCODE_DISABLE_PROJECT_CONFIG: "1",
@@ -261,28 +280,44 @@ function prepareOut(out, question) {
   return path;
 }
 
-const SECRET_FILE = /^(\.env(\..+)?|\.npmrc|\.netrc|auth\.json|credentials(\.json)?|id_(rsa|dsa|ecdsa|ed25519)|.+\.(env|pem|key|p12|pfx|jks|keystore))$/i;
+const SECRET_FILE = /^(\.env.*|\.dev\.vars.*|\.npmrc|\.netrc|\.pgpass|\.pypirc|\.git-credentials|\.htpasswd|auth\.json|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|service-account.*\.json|id_(rsa|dsa|ecdsa|ed25519).*|.+\.(env|tfvars|tfstate|pem|key|p8|p12|pfx|jks|keystore))$/i;
 const ENV_TEMPLATE = /^\.env\.(example|sample|template)$/i;
 
 // Workers read a copy of the repository, never the checkout. OpenCode's permissions alone leak: grep
 // opens a .env it is given by name, and a symlink inside the repository reaches files outside it.
-function snapshotRepo(repo, target) {
+function copyRepo(repo, target) {
   const listed = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
-  if (listed.error || listed.status !== 0) throw new UsageError(`--repo ${repo} is not inside a Git checkout`);
+  if (listed.error) throw new UsageError(`cannot list the files in --repo ${repo}: ${listed.error.message}`);
+  if (listed.status !== 0) throw new UsageError(`--repo ${repo} is not inside a Git checkout`);
+  const root = realpathSync(repo);
   let files = 0;
-  let skipped = 0;
+  const skipped = [];
   for (const path of new Set(listed.stdout.split("\0").filter(Boolean))) {
-    const name = basename(path);
-    const stat = lstatSync(join(repo, path), { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.size > MAX_SNAPSHOT_FILE_BYTES || (SECRET_FILE.test(name) && !ENV_TEMPLATE.test(name))) {
-      skipped += 1;
+    if (!mayShare(root, path)) {
+      skipped.push(path);
       continue;
     }
     mkdirSync(dirname(join(target, path)), { recursive: true });
-    copyFileSync(join(repo, path), join(target, path), constants.COPYFILE_FICLONE);
+    copyFileSync(join(root, path), join(target, path), constants.COPYFILE_FICLONE);
     files += 1;
   }
+  if (files === 0) throw new UsageError(`--repo ${repo} has no files a worker may read`);
   return { files, skipped };
+}
+
+function mayShare(root, path) {
+  const name = basename(path);
+  if (SECRET_FILE.test(name) && !ENV_TEMPLATE.test(name)) return false;
+  const from = join(root, path);
+  try {
+    const stat = lstatSync(from);
+    // The real path differs when a folder above the file is a symlink.
+    if (!stat.isFile() || stat.size > MAX_COPIED_FILE_BYTES || realpathSync(from) !== from) return false;
+    return findSecrets(readFileSync(from, "utf8")).length === 0;
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(error.code)) return false;
+    throw error;
+  }
 }
 
 // Returns OpenCode's version, or throws with what the user has to fix. No other provider is tried.
@@ -290,9 +325,9 @@ function checkOpenCode(env, cwd) {
   const run = (...args) => spawnSync("opencode", args, { env, cwd, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
   const version = run("--version");
   if (version.error?.code === "ENOENT") throw new UsageError("OpenCode is not installed on this machine: no `opencode` on PATH. Install it (https://opencode.ai/docs), then run `opencode auth login` for OpenCode Go");
-  const number = version.stdout?.match(/(\d+)\.\d+\.\d+/);
-  // Version 1 ignores this config's permission rules, so its workers could write.
-  if (!number || Number(number[1]) < 2) throw new UsageError(`breadth needs OpenCode 2 or later; \`opencode --version\` says "${version.stdout?.trim() || redact(version.stderr ?? "")}"`);
+  const number = version.stdout?.match(/(\d+)\.(\d+)\.(\d+)/);
+  const gaps = number ? OLDEST_OPENCODE.map((oldest, part) => Number(number[part + 1]) - oldest) : [-1];
+  if (gaps.find((gap) => gap !== 0) < 0) throw new UsageError(`breadth needs OpenCode ${OLDEST_OPENCODE.join(".")} or later; \`opencode --version\` says "${version.stdout?.trim() || redact(version.stderr ?? "")}"`);
   const listed = run("models", "--standalone");
   if (listed.status !== 0) throw new UsageError(`\`opencode models\` failed: ${redact(listed.error?.message ?? listed.stderr).trim().slice(-500)}`);
   const models = listed.stdout.split("\n").map((line) => line.trim());
@@ -303,7 +338,11 @@ function checkOpenCode(env, cwd) {
 
 // Provider errors can echo part of a request.
 function redact(text) {
-  return text.replace(/(bearer\s+)[^\s"',}]+/gi, "$1<redacted>").replace(/\b(sk|key|oc)[-_][A-Za-z0-9_-]{12,}/g, "<redacted>");
+  const cleaned = text
+    .replace(/(bearer\s+)[^\s"',}]+/gi, "$1<redacted>")
+    .replace(/((?:api[-_]?key|token|secret|password)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, "$1<redacted>")
+    .replace(/\b(sk|key|oc)[-_][A-Za-z0-9_-]{12,}/g, "<redacted>");
+  return findSecrets(cleaned).length > 0 ? "the error held a secret, so it is not shown" : cleaned;
 }
 
 function promptFor({ question, context, angles }, index, hasRepo) {
@@ -336,7 +375,9 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
   return new Promise((settle) => {
     const started = Date.now();
     const deadline = started + timeoutMs;
-    const seen = { texts: [], lastReason: undefined, sessionID: undefined, rateLimits: 0, toolCalls: 0, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0 } };
+    const texts = [];
+    let lastStep;
+    const seen = { sessionID: undefined, rateLimits: 0, toolCalls: 0, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0 } };
     let rateLimitsInARow = 0;
     let ended;
     let eventError;
@@ -351,32 +392,30 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
       ended = { status, error };
       stop(child);
     };
-    child.abort = () => end("aborted", "the run was interrupted");
-    live.add(child);
+    const handle = { abort: () => end("aborted", "the run was interrupted"), kill: () => killGroup(child, "SIGKILL") };
+    live.add(handle);
     const timer = setTimeout(() => end("timeout", `no report within ${timeoutMs / 1000}s`), timeoutMs);
 
-    const onEvent = (event) => {
-      seen.sessionID ??= event.sessionID;
-      if (event.type === "text") {
-        rateLimitsInARow = 0;
-        seen.texts.push({ message: event.part.messageID, text: event.part.text });
-      } else if (event.type === "tool_use") {
-        rateLimitsInARow = 0;
+    const onEvent = ({ type, sessionID, part: given, error, nextRetryAt }) => {
+      const part = given ?? {};
+      seen.sessionID ??= sessionID;
+      const limited = type === "retry" && error?.status === 429;
+      if (["text", "tool_use", "step_finish"].includes(type)) rateLimitsInARow = 0;
+      if (type === "text") {
+        texts.push({ message: part.messageID, text: part.text ?? "" });
+      } else if (type === "tool_use") {
         seen.toolCalls += 1;
-        const { tool, state } = event.part;
-        if (state?.status === "completed" && !WORKER_TOOLS.includes(tool)) end("failed", `the worker ran "${tool}", which a read-only worker must not have`);
-      } else if (event.type === "step_finish") {
-        rateLimitsInARow = 0;
-        const { reason, tokens } = event.part;
-        seen.lastReason = reason;
-        for (const kind of ["input", "output", "reasoning"]) seen.tokens[kind] += tokens?.[kind] ?? 0;
-        seen.tokens.cacheRead += tokens?.cache?.read ?? 0;
-      } else if (event.type === "retry" && event.error?.status === 429) {
+        if (part.state?.status === "completed" && !WORKER_TOOLS.includes(part.tool)) end("failed", `the worker ran "${part.tool}", which a read-only worker must not have`);
+      } else if (type === "step_finish") {
+        lastStep = { message: part.messageID, reason: part.reason };
+        for (const kind of ["input", "output", "reasoning"]) seen.tokens[kind] += part.tokens?.[kind] ?? 0;
+        seen.tokens.cacheRead += part.tokens?.cache?.read ?? 0;
+      } else if (limited) {
         seen.rateLimits += 1;
         rateLimitsInARow += 1;
-        if (rateLimitsInARow >= MAX_RATE_LIMITS_IN_A_ROW || event.nextRetryAt > deadline) end("rate-limited", `OpenCode Go kept answering 429: ${event.error.message}`);
-      } else if (event.type === "error") {
-        eventError = event.error?.message ?? event.error?.data?.message ?? JSON.stringify(event.error);
+        if (rateLimitsInARow >= MAX_RATE_LIMITS_IN_A_ROW || nextRetryAt > deadline) end("rate-limited", `OpenCode Go kept answering 429: ${error.message}`);
+      } else if (type === "error") {
+        eventError = error?.message ?? error?.data?.message ?? JSON.stringify(error ?? "unknown error");
       }
     };
     const onLine = (line) => {
@@ -386,7 +425,7 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
       } catch {
         return;
       }
-      onEvent(event);
+      if (event?.type) onEvent(event);
     };
 
     child.stdout.setEncoding("utf8").on("data", (chunk) => {
@@ -401,39 +440,48 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
     child.stdin.end(prompt);
 
     let done = false;
+    let closeTimer;
     const finish = (exitCode, spawnError) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      live.delete(child);
+      clearTimeout(closeTimer);
+      live.delete(handle);
+      child.stdout.destroy();
+      child.stderr.destroy();
       if (buffer) onLine(buffer);
-      const last = seen.texts.at(-1)?.message;
-      const report = seen.texts.filter(({ message }) => message === last).map(({ text }) => text).join("\n\n").trim();
-      const outcome = ended ?? judge({ exitCode, spawnError, eventError, stderr, report, lastReason: seen.lastReason });
-      const { texts, lastReason, ...counts } = seen;
+      const report = texts.filter(({ message }) => message === lastStep?.message).map(({ text }) => text).join("\n\n").trim();
+      const complete = report !== "" && lastStep?.reason === "stop";
+      const { status, error } = judge({ complete, reason: lastStep?.reason, ended, exitCode, spawnError, eventError, stderr });
       settle({
-        ...outcome,
-        error: outcome.error ? redact(outcome.error).trim().slice(0, 1000) : null,
+        status,
+        error: error ? redact(error).trim().slice(-1000) : null,
         exitCode,
         elapsedMs: Date.now() - started,
-        body: outcome.status === "ok" ? report : texts.map(({ text }) => text).join("\n\n").trim(),
-        ...counts,
+        body: status === "ok" ? report : texts.map(({ text }) => text).join("\n\n").trim(),
+        ...seen,
       });
     };
     child.on("error", (error) => finish(null, error));
-    // A server left behind would hold stdout open, so clear the group before waiting for `close`.
-    child.on("exit", () => killGroup(child, "SIGKILL"));
+    // A process left behind can hold stdout open, which delays `close`, so clear the group and then wait
+    // only briefly for the last output.
+    child.on("exit", (code) => {
+      killGroup(child, "SIGKILL");
+      closeTimer = setTimeout(() => finish(code), CLOSE_GRACE_MS);
+    });
     child.on("close", (code) => finish(code));
   });
 }
 
-function judge({ exitCode, spawnError, eventError, stderr, report, lastReason }) {
+function judge({ complete, reason, ended, exitCode, spawnError, eventError, stderr }) {
+  // A worker that wrote its whole report and then hung has still done its job.
+  if (complete && (ended?.status === "timeout" || (!ended && exitCode === 0))) return { status: "ok" };
+  if (ended) return ended;
   if (spawnError) return { status: "failed", error: spawnError.message };
   if (eventError) return { status: "failed", error: eventError };
-  if (exitCode !== 0) return { status: "failed", error: stderr.trim().slice(-1000) || `opencode exited ${exitCode}` };
-  if (!report) return { status: "failed", error: "the worker finished without writing a report" };
-  if (lastReason !== "stop") return { status: "failed", error: `the report was cut off (${lastReason ?? "no finish event"})` };
-  return { status: "ok", error: null };
+  if (exitCode !== 0) return { status: "failed", error: stderr.trim() || `opencode exited ${exitCode}` };
+  if (reason && reason !== "stop") return { status: "failed", error: `the report was cut off (${reason})` };
+  return { status: "failed", error: "the worker finished without writing a report" };
 }
 
 function writeWhole(path, text) {

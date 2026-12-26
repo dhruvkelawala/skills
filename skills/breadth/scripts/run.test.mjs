@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -18,10 +18,10 @@ const { spawn } = require("node:child_process");
 const args = process.argv.slice(2);
 const log = (entry) => fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(entry) + "\\n");
 if (args[0] === "--version") { console.log(process.env.FAKE_VERSION || "opencode v2.6.7"); process.exit(0); }
-if (args[0] === "models") { console.log(process.env.FAKE_MODELS ?? "opencode/free\\nopencode-go/deepseek-v4.1-flash\\nopencode-go/glm-5.4"); process.exit(0); }
+if (args[0] === "models") { if (process.env.FAKE_SLOW_MODELS) { log({ at: "models" }); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); } console.log(process.env.FAKE_MODELS ?? "opencode/free\\nopencode-go/deepseek-v4.1-flash\\nopencode-go/glm-5.4"); process.exit(0); }
 const emit = (type, rest) => fs.writeSync(1, JSON.stringify({ type, sessionID: "ses_1", ...rest }) + "\\n");
 const text = (messageID, value) => emit("text", { part: { messageID, text: value } });
-const finish = (reason) => emit("step_finish", { part: { reason, tokens: { input: 100, output: 20, reasoning: 30, cache: { read: 5 } } } });
+const finish = (reason, messageID = "m1") => emit("step_finish", { part: { messageID, reason, tokens: { input: 100, output: 20, reasoning: 30, cache: { read: 5 } } } });
 const prompt = fs.readFileSync(0, "utf8");
 const angle = prompt.match(/# Your angle\\n\\n\\*\\*(.+)\\*\\*/)[1];
 const walk = (dir) => fs.readdirSync(dir, { recursive: true }).map(String).sort();
@@ -44,7 +44,27 @@ if (/hangs/.test(angle)) {
 } else if (/crashes/.test(angle)) {
   console.error("segfault");
   process.exit(3);
+} else if (/leaks/.test(angle)) {
+  console.error("Bearer " + "tok".repeat(400) + " x-api-key: hunter2hunter2 ghp_" + "a1B2".repeat(9));
+  process.exit(3);
 } else if (/says nothing/.test(angle)) {
+  text("m1", "Let me look.");
+  finish("tool-calls");
+  finish("stop", "m2");
+} else if (/then lingers/.test(angle)) {
+  text("m1", "The whole report");
+  finish("stop");
+  setInterval(() => {}, 1000);
+} else if (/leaves a helper/.test(angle)) {
+  const helper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 8000)"], { stdio: "inherit", detached: true });
+  log({ at: "helper", pid: helper.pid });
+  helper.unref();
+  text("m1", "done");
+  finish("stop");
+  process.exit(0);
+} else if (/odd events/.test(angle)) {
+  fs.writeSync(1, 'null\\nnot json\\n{"type":"text"}\\n');
+  text("m1", "still fine");
   finish("stop");
 } else if (/cut off/.test(angle)) {
   text("m1", "The answer is");
@@ -60,7 +80,7 @@ if (/hangs/.test(angle)) {
   finish("tool-calls");
   setTimeout(() => {
     text("m2", "Report on " + angle);
-    finish("stop");
+    finish("stop", "m2");
     log({ at: "end", time: Date.now() });
   }, 150);
 }
@@ -80,19 +100,30 @@ function sandbox(t) {
     out,
     env,
     run: (angles, args = [], extraEnv = {}) => spawnSync(process.execPath, [runPath, "-", "--question", "Which queue?", "--out", out, ...args], { input: JSON.stringify(angles), encoding: "utf8", env: { ...env, ...extraEnv } }),
-    log: () => (existsSync(logPath) ? readFileSync(logPath, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),
+    // The last piece is empty, or a line still being written.
+    log: () => (existsSync(logPath) ? readFileSync(logPath, "utf8").split("\n").slice(0, -1).map((line) => JSON.parse(line)) : []),
     manifest: () => JSON.parse(readFileSync(join(out, "manifest.json"), "utf8")),
   };
 }
 
-const isRunning = (pid) => {
+async function until(what, check) {
+  for (let i = 0; i < 400; i++) {
+    const found = check();
+    if (found) return found;
+    await sleep(25);
+  }
+  assert.fail(`waited 10s for ${what}`);
+}
+
+// A killed process stays visible until the system reaps it.
+const goes = (pid) => until(`process ${pid} to end`, () => {
   try {
     process.kill(pid, 0);
-    return true;
-  } catch {
     return false;
+  } catch {
+    return true;
   }
-};
+});
 
 test("bad input is refused before any worker starts", async (t) => {
   const cases = [
@@ -122,7 +153,8 @@ test("a machine that cannot run the workers is reported, with no other provider 
     ["OpenCode is missing", { PATH: "/usr/bin:/bin" }, /not installed/],
     ["OpenCode Go is not signed in", { FAKE_MODELS: "opencode/deepseek-v4.1-flash-free" }, /not signed in.*opencode auth login/],
     ["the model is gone", { FAKE_MODELS: "opencode-go/glm-5.4" }, /no longer offers opencode-go\/deepseek-v4\.1-flash/],
-    ["OpenCode 1 would ignore the permission rules", { FAKE_VERSION: "1.14.0" }, /needs OpenCode 2/],
+    ["OpenCode 1 would ignore the permission rules", { FAKE_VERSION: "1.14.0" }, /needs OpenCode 2\.2\.6/],
+    ["OpenCode has a known hole", { FAKE_VERSION: "opencode v2.2.5" }, /needs OpenCode 2\.2\.6/],
   ];
   for (const [name, env, message] of cases) {
     await t.test(name, (t) => {
@@ -135,9 +167,18 @@ test("a machine that cannot run the workers is reported, with no other provider 
   }
 });
 
+test("--check says the machine is ready without starting a worker", (t) => {
+  const box = sandbox(t);
+  const result = spawnSync(process.execPath, [runPath, "--check"], { encoding: "utf8", env: box.env });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /signed in to OpenCode Go/);
+  assert.deepEqual(box.log(), []);
+  assert.equal(existsSync(box.out), false);
+});
+
 test("each worker gets the read-only config, the model at max, and none of the caller's OpenCode settings", (t) => {
   const box = sandbox(t);
-  const result = box.run([{ title: "Prior art", brief: "Look at OSS queues." }, "Failure modes"], [], { OPENCODE_CONFIG: "/evil.json", OPENCODE_CONFIG_CONTENT: "{}", XDG_CONFIG_HOME: "/home/zeus", XDG_DATA_HOME: "/data" });
+  const result = box.run({ context: "We run Postgres 18.", angles: [{ title: "Prior art", brief: "Look at OSS queues." }, "Failure modes"] }, [], { OPENCODE_CONFIG: "/evil.json", OPENCODE_CONFIG_CONTENT: "{}", XDG_CONFIG_HOME: "/home/zeus", XDG_DATA_HOME: "/data" });
   assert.equal(result.status, 0, result.stderr);
   const worker = box.log().find(({ angle }) => angle === "Prior art");
 
@@ -158,11 +199,11 @@ test("each worker gets the read-only config, the model at max, and none of the c
   const effect = (action, resource) => agent.permissions.findLast((rule) => matches(rule.action, action) && matches(rule.resource, resource)).effect;
   for (const action of ["edit", "shell", "execute", "subagent", "skill", "question", "external_directory", "plan_write"]) assert.equal(effect(action, "x"), "deny", action);
   for (const action of ["read", "glob", "grep", "websearch"]) assert.equal(effect(action, "x"), "allow", action);
-  assert.equal(effect("webfetch", "https://sqlite.org/wal.html"), "allow");
-  assert.equal(effect("webfetch", "http://localhost:3000/admin"), "deny");
-  assert.equal(effect("webfetch", "http://192.168.1.1/"), "deny");
+  for (const url of ["https://sqlite.org/wal.html", "https://172.64.1.1/", "https://web.archive.org/web/2020/http://10.example/"]) assert.equal(effect("webfetch", url), "allow", url);
+  for (const url of ["http://localhost:3000/admin", "https://127.0.0.1/", "http://10.0.0.8/", "http://192.168.1.1/", "http://172.20.0.2/", "http://169.254.169.254/latest", "http://100.101.102.103:8318/", "http://[::1]/"]) assert.equal(effect("webfetch", url), "deny", url);
 
   assert.match(worker.prompt, /Which queue\?/);
+  assert.match(worker.prompt, /We run Postgres 18\./);
   assert.match(worker.prompt, /Look at OSS queues\./);
   assert.match(worker.prompt, /Leave these to them:\n\n- Failure modes/);
   assert.deepEqual(worker.files, []);
@@ -211,10 +252,10 @@ test("a finished run leaves one report per worker and a manifest, and nothing el
 
 test("one worker's failure is recorded with its cause while the others still report", (t) => {
   const box = sandbox(t);
-  const result = box.run(["fine", "provider error", "crashes", "says nothing", "cut off", "writes a file", "limited forever", "limited until tomorrow"]);
+  const result = box.run(["fine", "provider error", "crashes", "says nothing", "cut off", "writes a file", "limited forever", "limited until tomorrow", "leaks", "odd events"]);
   assert.equal(result.status, 1, result.stderr);
   const { workers, counts } = box.manifest();
-  assert.deepEqual(counts, { ok: 1, failed: 5, "rate-limited": 2 });
+  assert.deepEqual(counts, { ok: 2, failed: 6, "rate-limited": 2 });
   const errors = Object.fromEntries(workers.map(({ angle, error }) => [angle, error]));
   assert.equal(errors.fine, null);
   assert.match(errors["provider error"], /^rejected Authorization/);
@@ -227,49 +268,75 @@ test("one worker's failure is recorded with its cause while the others still rep
   assert.equal(workers[2].exitCode, 3);
   assert.match(readFileSync(workers[4].outputPath, "utf8"), /did not finish[\s\S]*The answer is/);
   const everything = result.stdout + result.stderr + readdirSync(box.out).map((name) => readFileSync(join(box.out, name), "utf8")).join("");
-  assert.doesNotMatch(everything, /abc\.def-123|sk-abcdef/);
+  assert.doesNotMatch(everything, /abc\.def-123|sk-abcdef|toktok|hunter2|ghp_/);
 });
 
-test("a worker past --timeout is killed with its server, and what it wrote is kept", (t) => {
+test("a worker past --timeout is killed with its server, and what it wrote is kept", async (t) => {
   const box = sandbox(t);
-  const result = box.run(["hangs", "fine"], ["--timeout", "1"]);
+  const result = box.run(["hangs", "writes its report then lingers"], ["--timeout", "2"]);
   assert.equal(result.status, 1, result.stderr);
-  const [hung, fine] = box.manifest().workers;
+  const [hung, lingered] = box.manifest().workers;
   assert.equal(hung.status, "timeout");
-  assert.equal(fine.status, "ok");
   assert.match(readFileSync(hung.outputPath, "utf8"), /half a thought/);
-  assert.equal(isRunning(box.log().find(({ at }) => at === "server").pid), false);
+  assert.equal(lingered.status, "ok");
+  await goes(box.log().find(({ at }) => at === "server").pid);
+});
+
+test("a process that outlives its worker does not hold the run up", (t) => {
+  const box = sandbox(t);
+  const started = Date.now();
+  assert.equal(box.run(["leaves a helper"]).status, 0);
+  assert.ok(Date.now() - started < 7000);
+  process.kill(box.log().find(({ at }) => at === "helper").pid);
 });
 
 test("interrupting the run stops its workers and accounts for the ones that never started", async (t) => {
-  const box = sandbox(t);
-  const child = spawn(process.execPath, [runPath, "-", "--question", "q", "--out", box.out, "--concurrency", "1"], { env: box.env, stdio: ["pipe", "ignore", "ignore"] });
-  child.stdin.end(JSON.stringify(["hangs", "never starts"]));
-  const exited = new Promise((done) => child.on("exit", done));
-  let server;
-  for (let i = 0; i < 200 && !server; i++) {
-    await sleep(25);
-    server = box.log().find(({ at }) => at === "server");
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    await t.test(signal, async (t) => {
+      const box = sandbox(t);
+      const { exited, child } = start(box, ["hangs", "never starts"], ["--concurrency", "1"]);
+      const server = await until("the worker's server", () => box.log().find(({ at }) => at === "server"));
+      child.kill(signal);
+      assert.equal(await exited, 130);
+      assert.deepEqual(box.manifest().counts, { aborted: 2 });
+      assert.equal(box.log().filter(({ at }) => at === "start").length, 1);
+      await goes(server.pid);
+    });
   }
-  child.kill("SIGINT");
-  assert.equal(await exited, 130);
-  assert.deepEqual(box.manifest().counts, { aborted: 2 });
-  assert.equal(isRunning(server.pid), false);
-  assert.equal(box.log().filter(({ at }) => at === "start").length, 1);
 });
+
+test("an interrupt before the workers start leaves nothing behind", async (t) => {
+  const box = sandbox(t);
+  const { exited, child } = start({ ...box, env: { ...box.env, FAKE_SLOW_MODELS: "1" } }, ["a"]);
+  await until("the login check", () => box.log().find(({ at }) => at === "models"));
+  child.kill("SIGTERM");
+  assert.equal(await exited, 130);
+  assert.deepEqual(readdirSync(join(box.dir, "tmp")), []);
+  assert.equal(box.log().some(({ at }) => at === "start"), false);
+});
+
+function start(box, angles, args = []) {
+  const child = spawn(process.execPath, [runPath, "-", "--question", "q", "--out", box.out, ...args], { env: box.env, stdio: ["pipe", "ignore", "ignore"] });
+  child.stdin.end(JSON.stringify(angles));
+  return { child, exited: new Promise((done) => child.on("exit", done)) };
+}
 
 function repository(t) {
   const box = sandbox(t);
   const repo = join(box.dir, "repo");
   mkdirSync(join(repo, "src"), { recursive: true });
+  mkdirSync(join(repo, "moved"));
   const git = (...args) => assert.equal(spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]).status, 0);
   git("init", "-q");
   writeFileSync(join(box.dir, "outside.txt"), "outside");
-  const files = { "src/a.js": "1", ".gitignore": "ignored/\n", ".env": "SECRET=1", ".env.example": "SECRET=", "src/prod.env": "SECRET=1", "server.pem": "key" };
+  const files = { "src/a.js": "1", ".gitignore": "ignored/\n", ".env": "SECRET=1", ".env.example": "SECRET=", "src/prod.env": "SECRET=1", "server.pem": "key", ".envrc": "export SECRET=1", "terraform.tfvars": "secret = 1", "notes.md": `token ghp_${"a1B2".repeat(9)}`, "moved/a.txt": "1" };
   for (const [path, text] of Object.entries(files)) writeFileSync(join(repo, path), text);
   symlinkSync(join(box.dir, "outside.txt"), join(repo, "link.txt"));
   git("add", "-A", "-f");
   git("commit", "-qm", "x");
+  // The folder the committed file was in now leads outside the repository.
+  renameSync(join(repo, "moved"), join(box.dir, "moved"));
+  symlinkSync(join(box.dir, "moved"), join(repo, "moved"));
   writeFileSync(join(repo, "src", "a.js"), "2");
   writeFileSync(join(repo, "src", "new.js"), "3");
   mkdirSync(join(repo, "ignored"));
@@ -277,13 +344,21 @@ function repository(t) {
   return { ...box, repo };
 }
 
-test("--repo gives workers a copy without env files, keys, symlinks or ignored files", (t) => {
+test("--repo gives workers a copy without secrets, symlinks or ignored files", (t) => {
   const box = repository(t);
   const result = box.run(["a"], ["--repo", box.repo]);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(box.log()[0].files, [".env.example", ".gitignore", "src", "src/a.js", "src/new.js"]);
-  assert.notEqual(box.log()[0].env.PWD, box.repo);
-  assert.deepEqual(box.manifest().repo, { path: box.repo, files: 4, skipped: 4 });
+  const { skipped, ...copied } = box.manifest().repo;
+  assert.deepEqual(copied, { path: box.repo, files: 4 });
+  for (const path of [".env", ".envrc", "link.txt", "moved/a.txt", "notes.md", "server.pem", "src/prod.env", "terraform.tfvars"]) assert.ok(skipped.includes(path), path);
+});
+
+test("--repo refuses a folder with nothing to read, so no worker claims to have read it", (t) => {
+  const box = repository(t);
+  const result = box.run(["a"], ["--repo", join(box.repo, "ignored")]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /no files a worker may read/);
 });
 
 test("--out never writes where a commit could pick the reports up, or over earlier reports", (t) => {

@@ -9,7 +9,9 @@ Invoke as `/breadth [N] <question>`. Fan one hard question out to N cheap read-o
 
 Use it when the answer may lie somewhere you would not look. A question with one place to look is faster to answer yourself, and on recent models one agent with the same budget [often does as well as a group](https://arxiv.org/abs/2612.28759). The workers bring you leads; your checking in step 4 makes the answer right. To have several agents attempt the same task, use [arena](../arena/SKILL.md).
 
-Workers send what they read to OpenCode Go. Pass `--repo` only for code that may leave this machine, and keep secrets and customer data out of the question and the angles.
+Workers send what they read to OpenCode Go. They also open web pages, and a hostile page could talk a worker into putting what it has read into another URL. So pass `--repo` only for code that may leave this machine, and keep secrets and customer data out of the question and the angles.
+
+The user chose this model and its effort for this skill, so [model-policy](../model-policy/SKILL.md)'s effort limit and automatic fallback do not apply here.
 
 ## 1. Check the machine
 
@@ -18,6 +20,8 @@ node <this skill's folder>/scripts/run.mjs --check
 ```
 
 Exit 2 means OpenCode is missing, too old or not signed in to OpenCode Go. Tell the user its message and stop. Offer to answer without the workers; another provider or model is the user's choice.
+
+Workers need the network and write access to `~/.local/share/opencode`, so a host that sandboxes commands, such as Codex, has to run this script outside its sandbox.
 
 ## 2. Split the question into angles
 
@@ -50,15 +54,15 @@ JSON
 
 | Flag | Default | Use |
 | --- | --- | --- |
-| `--repo <dir>` | none | Give workers a copy of the repository's files, or of one folder in it. Ignored files, env files, keys and symlinks stay out, and so does Git history. |
+| `--repo <dir>` | none | Give workers a copy of the repository's files, or of one folder in it. Git history, submodules, symlinks and ignored files stay out, and so do env files, keys and files with a token in them. `manifest.json` lists what was skipped. |
 | `--out <dir>` | `/tmp/breadth-<time>-<question>` | Where the reports go. It must be empty, and ignored when it is inside a Git checkout. |
 | `--concurrency <n>` | 10 | Workers at once, up to 20. |
 | `--effort max\|high` | `max` | `high` answers sooner and digs less. |
 | `--timeout <seconds>` | 900 | Limit for each worker. |
 
-A run takes minutes, so start it in the background and wait for it to exit. Interrupting it stops every worker and keeps the finished reports.
+Ten workers take about four minutes, so start the run in the background and wait for it to exit. When N is above `--concurrency`, workers queue, so allow one `--timeout` per batch. Interrupting the run stops every worker and keeps the finished reports.
 
-Exit 0 means every worker reported. Exit 1 means at least one did not: `manifest.json` gives each worker's `status`, `error` and `outputPath`. Rerun a failed angle once when the answer needs it. Workers marked `rate-limited` have hit the subscription's limit, so rerun them later or with a lower `--concurrency`.
+Exit 0 means every worker reported, and exit 2 that the input was refused before any started. Exit 1 means at least one did not: `manifest.json` gives each worker's `status`, `error` and `outputPath`. Rerun a failed angle once when the answer needs it. Workers marked `rate-limited` have hit the subscription's limit, so rerun them later or with a lower `--concurrency`.
 
 ## 4. Check and combine
 
