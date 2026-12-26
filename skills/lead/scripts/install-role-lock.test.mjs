@@ -127,6 +127,22 @@ test("dry-run and invalid input make no installation changes", (t) => {
   assert.equal(read(exclude), before);
 });
 
+test("rejects overlapping state and worktree paths before writing any files", (t) => {
+  const { root, repo, state, notes, settings, exclude, run } = fixture(t);
+  const before = read(exclude);
+  const src = join(repo, "src");
+  mkdirSync(src);
+  symlinkSync(src, state);
+  for (const dir of [src, join(repo, "new-state"), state, join(state, "new-state"), root]) {
+    const result = run("--state-dir", dir);
+    assert.equal(result.status, 1, dir);
+    assert.match(result.stderr, /separate state directory/);
+    assert.ok(!existsSync(join(dir, "hooks")));
+  }
+  assert.ok(!existsSync(notes) && !existsSync(settings));
+  assert.equal(read(exclude), before);
+});
+
 test("refuses tracked files and symlinked local settings", (t) => {
   const { root, repo, run, notes, git, settings } = fixture(t);
   mkdirSync(join(repo, ".claude"));

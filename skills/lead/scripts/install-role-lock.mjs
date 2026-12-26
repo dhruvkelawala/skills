@@ -147,7 +147,9 @@ function install() {
   const exclude = path.resolve(worktree, git("rev-parse", "--git-path", "info/exclude"));
   const id = createHash("sha256").update(worktree).digest("hex").slice(0, 16);
   const state = destination(path.resolve(values["state-dir"] || path.join(homedir(), ".local/state/lead", id)));
-  if (state === "/" || inside(state, worktree)) throw new Error("Use a separate state directory");
+  if (state === "/" || inside(state, worktree) || inside(worktree, state)) {
+    throw new Error("Use a separate state directory. The state directory and worktree must not overlap.");
+  }
   const hooks = path.join(state, "hooks");
   for (const dir of [path.dirname(settingsFile), hooks]) {
     if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Refusing symlink at ${dir}`);
