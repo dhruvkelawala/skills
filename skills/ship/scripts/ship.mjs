@@ -127,11 +127,9 @@ export function walkStack(prs, bottomNumber) {
   }
 }
 
-// The branches whose rules and drift hold a stack: always the default branch, and also the bottom PR's own base
-// when that is an integration branch rather than another open PR's head.
-function landingBranches(bottom, prs, defaultBranch) {
-  const onOpenPr = prs.some((p) => !p.isCrossRepository && p.headRefName === bottom.baseRefName);
-  return [...new Set([defaultBranch, ...(onOpenPr ? [] : [bottom.baseRefName])])];
+// The bottom PR lands on its actual base even when that branch has its own open PR.
+function landingBranches(bottom, defaultBranch) {
+  return [...new Set([defaultBranch, bottom.baseRefName])];
 }
 
 // GitHub's compare lists at most this many files.
@@ -568,11 +566,11 @@ async function main() {
     const states = new Map(stack.map((p) => [p.number, landingState(p, repo, trusted, me)]));
     const statuses = new Map([...states].map(([n, s]) => [n, s.status]));
     const approvers = new Map([...states].map(([n, s]) => [n, s.approvers]));
-    const targets = stack.length > 0 ? landingBranches(stack[0], prs, repository(repo).defaultBranch) : [];
+    const targets = stack.length > 0 ? landingBranches(stack[0], repository(repo).defaultBranch) : [];
     const rules = targets.map((branch) => branchRules(branch, repo));
     const mergeQueue = rules.some((r) => r.mergeQueue);
     const approvals = Math.max(0, ...rules.map((r) => r.approvals));
-    // A layer that sits on another PR is rebased onto the branch its stack lands on first, and checked then.
+    // Recheck higher layers when each becomes the bottom PR after retargeting.
     const drift = new Map(stack.filter((p) => targets.includes(p.baseRefName)).map((p) => [p.number, driftFor(p, repo)]));
     const result = { ...landableRun(stack, statuses, { approversByNumber: approvers, driftByNumber: drift, requiredApprovals: approvals, ruleB, force: a.force, mergeQueue, me }), stackStop: stop ?? null };
     return print(result, a.json, (r) =>

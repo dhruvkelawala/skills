@@ -128,7 +128,7 @@ if (args[0] === "pr" && args[1] === "list") {
     number: pr.number, title: pr.title, author: { login: pr.user.login }, body: pr.body, baseRefName: pr.base.ref,
     headRefName: pr.head.ref, headRefOid: pr.head.sha, isCrossRepository: false, isDraft: false, additions: 1, deletions: 0,
     reviewDecision: state.reviewDecision, mergeStateStatus: "BLOCKED",
-  }]);
+  }, ...(state.otherOpenPrs ?? [])]);
 }
 if (args[0] === "pr" && args[1] === "view" && flag("--json") === "comments") {
   answer({ comments: state.comments.map((c) => ({ body: c.body, author: { login: c.user.login }, createdAt: c.created_at })) });
@@ -403,6 +403,22 @@ test("run: a PR into an integration branch is checked against that branch, its d
   assert.deepEqual(cli("run", "7").ceiling, REVIEW_WAIT, "the integration branch asks for a review");
   setState({ branches: { main: asksForReview } });
   assert.deepEqual(cli("run", "7").ceiling, REVIEW_WAIT, "the default branch asks for a review");
+});
+
+test("run: an open PR from the integration branch does not waive its rules or drift check", (t) => {
+  const { git, cli, state, setState } = fixtureGitHub(t, { graphql: true });
+  git("branch", "v2", "main");
+  const { pr } = state();
+  setState({
+    pr: { ...pr, base: { ...pr.base, ref: "v2" } },
+    otherOpenPrs: [{ number: 8, headRefName: "v2", baseRefName: "main", isCrossRepository: false }],
+    branches: { v2: rules({ requiredApprovingReviewCount: 1, pattern: "v2" }) },
+  });
+  assert.deepEqual(cli("run", "7").ceiling, REVIEW_WAIT);
+  setState({ branches: {}, baseAhead: 1, baseFiles: [{ filename: "sample.txt" }] });
+  assert.match(cli("run", "7").ceiling?.blocker ?? "", /rebase onto v2/);
+  setState({ baseAhead: 0 });
+  assert.deepEqual(cli("run", "7").run.map((p) => p.number), [7]);
 });
 
 test("run: a capped compare recovers real base changes, including both names of a rename", (t) => {
