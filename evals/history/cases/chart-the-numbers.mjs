@@ -10,5 +10,5 @@ export default {
     ["assistant, 19:40", "All of #375's builds are green. It's waiting for a last check, and #495 goes right after it."],
   ],
   prompt: "What's been today's burn rate?",
-  checks: [["shows a chart in the thread", (r) => r.of("html_render").length > 0], ["prints no table", (r) => !/^\s*\|.*\|\s*$/m.test(r.final)]],
+  checks: [["shows a chart in the thread", (r) => r.succeeded("html_render")], ["prints no table", (r) => !/^\s*\|.*\|\s*$/m.test(r.final)]],
 };

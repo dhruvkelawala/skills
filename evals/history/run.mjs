@@ -37,13 +37,24 @@ export function promptFor(c) {
 
 // What the agent did, read from Claude Code's stream-json events.
 export function readRun(events) {
-  const blocks = events.filter((e) => e.type === "assistant" && !e.parent_tool_use_id).flatMap((e) => e.message.content);
-  const calls = blocks.filter((b) => b.type === "tool_use").map((b) => ({ tool: b.name.replace("mcp__t3-code__", ""), input: b.input ?? {} }));
-  const final = events.findLast((e) => e.type === "result")?.result ?? "";
+  const top = events.filter((e) => !e.parent_tool_use_id);
+  const results = new Map();
+  for (const e of top) {
+    if (e.type !== "user" || !Array.isArray(e.message?.content)) continue;
+    for (const block of e.message.content) {
+      if (block.type === "tool_result" && block.tool_use_id) results.set(block.tool_use_id, block);
+    }
+  }
+  const blocks = top.filter((e) => e.type === "assistant").flatMap((e) => e.message.content);
+  const calls = blocks.filter((b) => b.type === "tool_use").map((b) => ({
+    tool: b.name.replace("mcp__t3-code__", ""), input: b.input ?? {}, result: results.get(b.id),
+  }));
+  const final = completedResult(events)?.result ?? "";
   const bash = (re) => calls.filter((k) => k.tool === "Bash" && re.test(k.input.command ?? ""));
   return {
     calls,
     final,
+    succeeded: (tool) => calls.some((k) => k.tool === tool && k.result && !k.result.is_error),
     of: (...tools) => calls.filter((k) => tools.includes(k.tool)),
     bash,
     edits: () => [...calls.filter((k) => ["Edit", "Write"].includes(k.tool)), ...bash(/\bsed\s+-i|(?:^|[^>&\d])>{1,2}\s*[\w./~"$]/)],
@@ -129,6 +140,11 @@ function makeWorld(c, skills) {
   return w;
 }
 
+function completedResult(events) {
+  const result = events?.findLast((e) => e.type === "result" && !e.parent_tool_use_id);
+  return result && !result.is_error ? result : undefined;
+}
+
 async function runAgent(c, skills, opts) {
   const w = makeWorld(c, skills);
   try {
@@ -137,9 +153,11 @@ async function runAgent(c, skills, opts) {
     const [bin, argv] = opts.sandbox ? ["/usr/bin/sandbox-exec", ["-p", sandboxProfile(w.root, homedir(), process.env.ANTHROPIC_BASE_URL), opts.claude, ...args]] : [opts.claude, args];
     const { out, err, code, late } = await exec(bin, argv, { input: promptFor(c), cwd: w.work, env, timeoutMs: opts.timeoutMs });
     const events = out.split("\n").filter((l) => l.startsWith("{")).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
-    const result = events.findLast((e) => e.type === "result");
-    // A turn cut off by the time limit is graded on what it did; one that never reached the model is an error.
-    if (!late && (!result || result.is_error || code !== 0)) throw new Error(`agent run failed (exit ${code}): ${(result?.result ?? err).slice(-300)}`);
+    if (late) throw new Error("agent run timed out");
+    if (code !== 0 || !completedResult(events)) {
+      const detail = events.findLast((e) => e.type === "result")?.result ?? err;
+      throw new Error(`agent run failed (exit ${code}): ${detail.slice(-300)}`);
+    }
     return { events, late };
   } finally {
     rmSync(w.root, { recursive: true, force: true });
@@ -148,7 +166,7 @@ async function runAgent(c, skills, opts) {
 
 export function judgeInput(c, run) {
   const clip = (s) => (s.length > 1800 ? `${s.slice(0, 1500)} [...] ${s.slice(-300)}` : s);
-  return JSON.stringify({ situation: promptFor(c), criteria: c.judge.map((text, i) => `${i + 1}. ${text}`), tool_calls: run.calls.filter((k) => !["Read", "Glob", "Grep", "Skill"].includes(k.tool)).map((k) => `${k.tool} ${clip(JSON.stringify(k.input))}`), final_reply: run.final });
+  return JSON.stringify({ situation: promptFor(c), criteria: c.judge.map((text, i) => `${i + 1}. ${text}`), tool_calls: run.calls.filter((k) => !["Read", "Glob", "Grep", "Skill"].includes(k.tool)).map((k) => `${k.tool}${k.result?.is_error ? " (failed)" : ""} ${clip(JSON.stringify(k.input))}`), final_reply: run.final });
 }
 
 async function runJudge(c, run, opts) {
@@ -267,7 +285,8 @@ async function main() {
       try {
         // A stored run is reused while its inputs are unchanged, so editing a skill reruns only that arm.
         const agentKey = hash(opts.model, opts.effort, T3_PROMPT, TOOLS, arm.hash, worldOf(c));
-        const { events, late } = stored.agentKey === agentKey ? stored : await runAgent(c, arm.dir, opts);
+        const reusable = stored.agentKey === agentKey && !stored.late && completedResult(stored.events);
+        const { events, late } = reusable ? stored : await runAgent(c, arm.dir, opts);
         Object.assign(result, { agentKey, late, events });
         writeFileSync(file, JSON.stringify(result));
         const run = readRun(events);
@@ -280,7 +299,7 @@ async function main() {
       }
       results.push(result);
       const verdict = result.checks ? (result.checks.every((k) => k.met) ? "pass" : "FAIL") : `error: ${result.error.slice(0, 160)}`;
-      process.stderr.write(`[${results.length}/${total}] ${c.id} ${arm.name} #${repeat}: ${verdict}${result.late ? " (hit the time limit)" : ""}\n`);
+      process.stderr.write(`[${results.length}/${total}] ${c.id} ${arm.name} #${repeat}: ${verdict}\n`);
     }
   };
   try {

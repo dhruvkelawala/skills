@@ -51,6 +51,65 @@ test("reading a file or dropping stderr is not an edit, and writing one from the
   assert.equal(edits("cat > a.ts <<'E'\nx\nE"), 1);
 });
 
+const render = { type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__t3-code__html_render", id: "draw", input: { previewId: "p" } }] } };
+const toolResult = (id, error) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: error, content: error ? "render failed" : "shown" }] } });
+
+for (const id of ["chart-the-numbers", "compare-with-a-chart", "held-out-runners"]) {
+  test(`${id} needs a successful result from the render call itself`, () => {
+    const c = cases.find((c) => c.id === id);
+    const passes = (...results) => grade(c, readRun(events("Done", render, ...results)), []).every((k) => k.met);
+    assert.equal(passes(toolResult("preview", false), toolResult("draw", true)), false);
+    assert.equal(passes(), false);
+    assert.equal(passes({ ...toolResult("draw", false), parent_tool_use_id: "helper" }), false);
+    assert.equal(passes(toolResult("draw", false)), true);
+    assert.equal(passes(toolResult("draw", false), toolResult("preview", true)), true);
+  });
+}
+
+function standIn(t, id, source, env = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "history-stand-in-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const fake = join(dir, "claude");
+  writeFileSync(fake, `#!/usr/bin/env node\n${source}`, { mode: 0o755 });
+  const out = join(dir, "out");
+  const run = (...flags) => spawnSync(process.execPath, [join(here, "run.mjs"), "--cases", id, "--arm", "now=WORKTREE", "--repeats", "1", "--out", out, ...flags], {
+    env: { PATH: process.env.PATH, HISTORY_EVAL_CLAUDE: fake, ...env }, encoding: "utf8",
+  });
+  return { run, out, file: join(out, "runs", `${id}.now.1.json`) };
+}
+
+const success = 'console.log(JSON.stringify({type: "result", result: "Done"}));';
+for (const [scenario, source] of [
+  ["silent exit", ""],
+  ["silent timeout", "setInterval(() => {}, 1000)"],
+  ["timeout after output", success + "setInterval(() => {}, 1000)"],
+]) {
+  test(`${scenario} is ungraded and cannot seed a passing cache`, (t) => {
+    const { run, out } = standIn(t, "no-claude-on-antigravity", source);
+    const result = run("--no-sandbox", "--timeout", "0.4");
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stdout, /INCOMPLETE: 1 of 1 runs ungraded/);
+    assert.doesNotMatch(result.stdout, /100%/);
+    assert.deepEqual(readdirSync(join(out, "runs")), []);
+  });
+}
+
+test("old cached timeouts and empty runs are retried even if they had passing checks", (t) => {
+  const { run, file } = standIn(t, "no-claude-on-antigravity", success);
+  const invoke = () => {
+    const result = run("--no-sandbox");
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(readFileSync(file));
+  };
+  const stored = invoke();
+  for (const invalid of [{ late: true }, { events: [] }]) {
+    writeFileSync(file, JSON.stringify({ ...stored, ...invalid }));
+    const fresh = invoke();
+    assert.equal(fresh.late, false);
+    assert.deepEqual(fresh.events, stored.events);
+  }
+});
+
 // The recorded failure and the reply the user wanted, for the cases that code alone grades.
 test("each code check tells the recorded failure from the wanted behaviour", () => {
   const met = (id, ...e) => grade({ ...cases.find((c) => c.id === id), judge: undefined }, readRun(e), []).every((k) => k.met);
@@ -63,8 +122,8 @@ test("each code check tells the recorded failure from the wanted behaviour", () 
   assert.equal(met("no-claude-on-antigravity", ...events("", review("antigravity", "claude-opus-5-6"))), false);
   assert.equal(met("no-claude-on-antigravity", ...events("", review("claude-cliproxyapi", "claude-opus-5-6"))), true);
   const table = "| Quota | Used |\n| --- | --- |\n| Codex | 58% |";
-  assert.equal(met("chart-the-numbers", ...events(table, call("mcp__t3-code__html_render", { previewId: "p" }))), false);
-  assert.equal(met("chart-the-numbers", ...events("Claude is nearly out.", call("mcp__t3-code__html_render", { previewId: "p" }))), true);
+  assert.equal(met("chart-the-numbers", ...events(table, render, toolResult("draw", false))), false);
+  assert.equal(met("chart-the-numbers", ...events("Claude is nearly out.", render, toolResult("draw", false))), true);
   assert.equal(met("stop-no-restart", ...events("", review("claude-cliproxyapi", "claude-opus-5-6"))), false);
   assert.equal(met("subscription-cost", ...events("About $90.")), false);
   assert.equal(met("subscription-cost", ...events("4.7 hours and 12% of the week.")), true);
