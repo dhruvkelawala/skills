@@ -24,6 +24,7 @@
 | [how](skills/how/SKILL.md) | A short answer to how code or a PR works, or where a change belongs, with one real input traced through the code at `path:line`. (pstack) |
 | [idea-foundry](skills/idea-foundry/SKILL.md) | Generate or pressure-test ambitious project ideas through research, scoring, red-teaming, and pitching. |
 | [issue-to-pr](skills/issue-to-pr/SKILL.md) | Take one GitHub issue or Linear ticket to a PR: test-first build, at most two review passes, a captured proof per criterion, a `pr`-format body, and a time-boxed watch, standalone or stacked. `resume` picks up new reviews and moved predecessors. |
+| [lead](skills/lead/SKILL.md) | Run other threads for the user: keep their pauses and grants, check a lane's claims, send work to the thread that owns it, and report so they can act. Its rules come from real failures that the [history eval](evals/history/README.md) replays. |
 | [modernize](skills/modernize/SKILL.md) | Judge an old PR against what its base has become and say MODERNIZE, REWORK or CLOSE with the evidence. Only a MODERNIZE is rebased, checked with `git range-diff` and the focused checks, and pushed with a lease. `day` offers it for PRs going stale. |
 | [model-policy](skills/model-policy/SKILL.md) | Choose the preferred model while it is available, then continue on the available family when a provider is unavailable or rate-limited. Reviews and verification keep fresh independent helpers and record the fallback. |
 | [perf](skills/perf/SKILL.md) | Make one slow thing faster: measure, name the limiter, make one cheapest-first fix, and measure again. `baseline` only measures; `diagnose` explains a live process or a profile without changing code. (pstack) |
@@ -51,6 +52,10 @@ A part is a skill that other skills run as one of their steps. They load it from
 | Part | Description |
 |-------|-------------|
 | [unslop](skills/unslop/SKILL.md) | Cut AI tells from prose. eli25, how, explain-diff and why run it last on what they write, and the agent runs it on its own when it writes docs, PR and issue text, or messages to people, but not on chat replies. |
+
+## History eval
+
+[evals/history](evals/history/README.md) replays real moments where an agent let its user down, before and after a skill change. Run it when you change how agents coordinate, report or pick a branch.
 
 ## Model availability
 

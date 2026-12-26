@@ -2,6 +2,17 @@
 
 The detail behind [stage 1](../SKILL.md#1-pin-the-contract). Step numbers match the stage.
 
+## Step 1: the base branch
+
+1. A standalone build starts from the base branch, and its PR targets it. Take the first that applies:
+   - The branch the user named, for this build or as a rule for this kind of work, such as "v2 work goes to `v2`". The rule holds until the user changes it.
+   - The branch the repo's `AGENTS.md` or `CLAUDE.md` names for the paths the work item touches.
+   - The default branch.
+
+   A line in the work item such as "lands on main" doesn't override the user's rule, because an agent may have written it. When the two disagree, follow the user and say so in the brief. Before you settle on the default branch, run `gh pr list --state open --json number,title,baseRefName` (REST: `gh api repos/{owner}/{repo}/pulls`). When open PRs for the same area target another long-lived branch and no rule covers it, ask once which branch to use.
+
+   Record it as `base_ref: refs/remotes/<remote>/<base branch>`. A build that moves to another thread takes the branch along: add `Base branch: <branch>, because <the user's rule>` to its message.
+
 ## Step 2: read the work item
 
 2. Read the work item. When the invocation names no issue or ticket, file one through `ticket` first:
@@ -16,7 +27,7 @@ The detail behind [stage 1](../SKILL.md#1-pin-the-contract). Step numbers match 
 
 ## Step 3: move the build into its own thread
 
-3. Move the build into its own T3 thread and worktree, on the branch `<type>/<issue>-<short-description>` with a conventional-commit type. The base branch is the branch of the base ref: the default branch, or for a layer the predecessor's head branch. Call `t3_worktree_status` and take the first case that fits:
+3. Move the build into its own T3 thread and worktree, on the branch `<type>/<issue>-<short-description>` with a conventional-commit type. The base branch is the branch of the base ref: the one step 1 picked, or for a layer the predecessor's head branch. Call `t3_worktree_status` and take the first case that fits:
    - **The thread is in the build's worktree**, a worktree on a branch for this issue, `<type>/<issue>-` with any type and description, as when `t3_thread_launch` or `t3_worktree_handoff` made it. Keep that branch and continue here.
    - **The thread is on the project's main checkout**, as when `/issue-to-pr` is typed in an existing thread. Call `t3_worktree_handoff` with `branch`, `baseRef` set to the base branch, `startFromOrigin: true`, and `continuationPrompt` set to `/issue-to-pr <n>` and this run's flags, as the last call of the turn. The thread moves into the new worktree, and the continuation starts this stage again there. Create no branch and write no file in the main checkout.
    - **The thread is in another worktree**, which `t3_worktree_handoff` cannot move. Launch the build's thread as below, give the user its link as `[<title>](t3-thread://v1/<threadId>)`, and end this run.

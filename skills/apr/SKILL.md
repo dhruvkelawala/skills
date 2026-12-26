@@ -11,7 +11,7 @@ Invoke as `/apr [claude|codex] [--skip-review] [--base <ref or sha>] [stack [<pr
 
 - The engine comes from the `second-opinion` job in the models file (step 1). By default it is that job's entry for this thread. `claude` or `codex` picks the entry with that engine. Anything else stops with a question.
 - `--skip-review` skips autoreview before considering clean-result reuse. The report then says so and claims no clean result from this APR call.
-- `--base` pins the review range and the PR base. `/issue-to-pr` passes its `base_sha`.
+- `--base` pins the review range and the PR base. `/issue-to-pr` passes its `base_sha`, and the PR targets the branch in its run record's `base_ref`.
 - `stack [<predecessor PR URL>]` publishes the current branch as a layer on that PR. Without a URL, apr treats the branch as stacked when `gh stack view` succeeds and lists it, and takes the branch below it as the predecessor.
 - `--no-watch` stops after the PR is published. `/issue-to-pr` and `/pr-watch` pass it because they own the watch themselves.
 - `--max-repairs` is the PR's repair budget, for its whole life, as [the PR's thread](#the-prs-thread) counts it. The default is 10.

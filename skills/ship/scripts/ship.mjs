@@ -127,6 +127,11 @@ export function walkStack(prs, bottomNumber) {
   }
 }
 
+// The bottom PR lands on its actual base even when that branch has its own open PR.
+function landingBranches(bottom, defaultBranch) {
+  return [...new Set([defaultBranch, bottom.baseRefName])];
+}
+
 // GitHub's compare lists at most this many files.
 const COMPARE_FILE_LIMIT = 300;
 
@@ -159,8 +164,8 @@ function verdictReason(p, door, status, ruleB) {
   return null;
 }
 
-// ship follows GitHub's review rule for the default branch, where every PR in a stack lands.
-// `requiredApprovals` is how many approving reviews that branch asks for; a PR GitHub already shows
+// ship follows GitHub's review rule for the branches landingBranches() names.
+// `requiredApprovals` is the most approving reviews any of them asks for; a PR GitHub already shows
 // as REVIEW_REQUIRED needs at least one. Where a review is required, the PR waits for that many human
 // approvals of its current patch, since GitHub's own count can include an approval gone stale
 // (`approversByNumber` holds humanApprovers() per PR; reviewDecision alone is not trusted, because a
@@ -561,10 +566,12 @@ async function main() {
     const states = new Map(stack.map((p) => [p.number, landingState(p, repo, trusted, me)]));
     const statuses = new Map([...states].map(([n, s]) => [n, s.status]));
     const approvers = new Map([...states].map(([n, s]) => [n, s.approvers]));
-    const defaultBranch = stack.length > 0 ? repository(repo).defaultBranch : null;
-    const { mergeQueue, approvals } = defaultBranch ? branchRules(defaultBranch, repo) : {};
-    // A layer that sits on another PR is rebased onto the default branch before it lands, and checked then.
-    const drift = new Map(stack.filter((p) => p.baseRefName === defaultBranch).map((p) => [p.number, driftFor(p, repo)]));
+    const targets = stack.length > 0 ? landingBranches(stack[0], repository(repo).defaultBranch) : [];
+    const rules = targets.map((branch) => branchRules(branch, repo));
+    const mergeQueue = rules.some((r) => r.mergeQueue);
+    const approvals = Math.max(0, ...rules.map((r) => r.approvals));
+    // Recheck higher layers when each becomes the bottom PR after retargeting.
+    const drift = new Map(stack.filter((p) => targets.includes(p.baseRefName)).map((p) => [p.number, driftFor(p, repo)]));
     const result = { ...landableRun(stack, statuses, { approversByNumber: approvers, driftByNumber: drift, requiredApprovals: approvals, ruleB, force: a.force, mergeQueue, me }), stackStop: stop ?? null };
     return print(result, a.json, (r) =>
       [`landable run: ${r.run.map((x) => `#${x.number}@${x.head}${x.forced ? " (approval skipped by --force)" : ""}`).join(" -> ") || "(none)"}`,

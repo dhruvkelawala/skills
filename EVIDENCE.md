@@ -12,6 +12,7 @@ Prove behavior through the runnable command or API and retain a sanitized transc
 | issue-to-pr workflow | `skills/issue-to-pr/` | owning T3 build thread with opt-in config | existing pipeline and `scripts/observe.mjs` | real lifecycle markers, run-record owner/head and backend readback |
 | Outside research workflow | installed research skill | T3 research child with project hook | installed skill and `instrumentation/external.mjs` | artifact hash, source references, actual revision and live readback |
 | Langfuse Lite dashboard | `instrumentation/lite/dashboard.mjs` | `node instrumentation/lite/dashboard.mjs serve <absolute lite.db> 0` | `/`, `/api/dashboard`, `/api/status`, `POST /api/refresh` and a browser at 1440 and 360 px in both themes and both views | bound URL, snapshot build time, API latency, aggregate totals, console errors, `scrollWidth`, screenshots kept private |
+| History eval | `evals/history/` | `node evals/history/run.mjs` ([README](evals/history/README.md)) | the real `claude` CLI against fakes, in a sandbox | `report.md` with before and after scores; run folders stay private |
 | Existing skill scripts | `skills/*/scripts`, `scripts` | documented Node command | each script's CLI | trimmed terminal transcript when behavior changes |
 
 ## Capture
