@@ -34,6 +34,7 @@ const MAX_RATE_LIMITS_IN_A_ROW = 10;
 const OLDEST_OPENCODE = [2, 2, 6];
 const KILL_GRACE_MS = 3000;
 const CLOSE_GRACE_MS = 1000;
+const MAX_STDERR_CHARS = 50_000;
 const MAX_COPIED_FILE_BYTES = 5_000_000;
 const WORKER_TOOLS = ["read", "glob", "grep", "webfetch", "websearch"];
 const USAGE = "usage: run.mjs <angles.json | -> [--question <text>] [--repo <dir>] [--out <dir>] [--concurrency <1-20>] [--effort max|high] [--timeout <seconds>]\n       run.mjs --check";
@@ -53,12 +54,13 @@ async function main(argv) {
   stopOnSignals();
   const { env, cwd } = makeWorkspace();
   const opencodeVersion = checkOpenCode(env, cwd);
+  await nextTick();
+  if (interrupted) return 130;
   if (options.check) {
     console.log(`OpenCode ${opencodeVersion} is signed in to OpenCode Go and offers ${MODEL}`);
     return 0;
   }
   const repo = options.repo ? { path: resolve(options.repo), ...copyRepo(resolve(options.repo), cwd) } : null;
-  // The steps above block, so a signal that came during them is only handled here.
   await nextTick();
   if (interrupted) return 130;
 
@@ -66,7 +68,7 @@ async function main(argv) {
   console.error(`${run.workers.length} workers on ${MODEL}#${options.effort}, ${options.concurrency} at a time, reports in ${dirname(run.manifestPath)}`);
   await eachAtMost(options.concurrency, run.workers, async (worker, index) => {
     if (interrupted) return run.record(worker, { status: "aborted", error: "the run was interrupted before this worker started", body: "" });
-    run.record(worker, await runWorker({ prompt: promptFor(brief, index, repo !== null), title: `breadth: ${worker.angle}`.slice(0, 80), effort: options.effort, timeoutMs: options.timeoutMs, env, cwd }));
+    run.record(worker, await runWorker({ prompt: promptFor(brief, index, repo), title: `breadth: ${worker.angle}`.slice(0, 80), effort: options.effort, timeoutMs: options.timeoutMs, env, cwd }));
   });
 
   const ok = run.workers.filter(({ status }) => status === "ok").length;
@@ -76,6 +78,8 @@ async function main(argv) {
   return ok === run.workers.length ? 0 : 1;
 }
 
+// The login check and the repository copy block, so a signal that comes during them is only handled at
+// the `nextTick` that follows.
 function stopOnSignals() {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => {
@@ -254,6 +258,7 @@ function readBrief({ input, question }) {
   const angles = brief.angles.map((angle, index) => {
     const { title, brief: detail } = typeof angle === "string" ? { title: angle } : (angle ?? {});
     if (typeof title !== "string" || !title.trim()) throw new UsageError(`angle ${index + 1} has no title`);
+    if (/\p{Cc}/u.test(title.trim())) throw new UsageError(`the title of angle ${index + 1} must be one plain line`);
     return { title: title.trim(), brief: typeof detail === "string" ? detail.trim() : "" };
   });
   const seen = new Set();
@@ -273,14 +278,17 @@ function prepareOut(out, question) {
   if (existsSync(path) && (!statSync(path).isDirectory() || readdirSync(path).length > 0)) throw new UsageError(`--out ${path} already has something in it`);
   let parent = path;
   while (!existsSync(parent)) parent = dirname(parent);
-  if (git(parent, "rev-parse", "--is-inside-work-tree").stdout?.trim() === "true" && git(parent, "check-ignore", "-q", join(path, "manifest.json")).status !== 0) {
+  if (git(parent, "rev-parse", "--is-inside-work-tree").stdout?.trim() === "true" && git(parent, "check-ignore", "-q", `${path}/`).status !== 0) {
     throw new UsageError(`--out ${path} is inside a Git checkout and not ignored; pick a folder outside it`);
   }
   mkdirSync(path, { recursive: true, mode: 0o700 });
   return path;
 }
 
-const SECRET_FILE = /^(\.env.*|\.dev\.vars.*|\.npmrc|\.netrc|\.pgpass|\.pypirc|\.git-credentials|\.htpasswd|auth\.json|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|service-account.*\.json|id_(rsa|dsa|ecdsa|ed25519).*|.+\.(env|tfvars|tfstate|pem|key|p8|p12|pfx|jks|keystore))$/i;
+const SECRET_FILE = /^(\.env.*|\.dev\.vars.*|\.npmrc|\.netrc|\.pgpass|\.pypirc|\.git-credentials|\.htpasswd|auth\.json|credentials(\.(json|ya?ml|toml))?|secrets?\.(json|ya?ml|toml)|service-account.*\.json|id_(rsa|dsa|ecdsa|ed25519).*|.+\.(env|tfvars|tfstate|pem|key|p8|p12|pfx|jks|keystore))$/i;
+// Token shapes the shared scanner leaves out.
+const MORE_TOKENS = /\b(?:sk-(?=[\w-]*\d)[\w-]{32,}|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,})|aws_secret_access_key["']?\s*[:=]\s*["']?[A-Za-z0-9/+]{40}/i;
+const holdsSecret = (text) => findSecrets(text).length > 0 || MORE_TOKENS.test(text);
 const ENV_TEMPLATE = /^\.env\.(example|sample|template)$/i;
 
 // Workers read a copy of the repository, never the checkout. OpenCode's permissions alone leak: grep
@@ -313,7 +321,7 @@ function mayShare(root, path) {
     const stat = lstatSync(from);
     // The real path differs when a folder above the file is a symlink.
     if (!stat.isFile() || stat.size > MAX_COPIED_FILE_BYTES || realpathSync(from) !== from) return false;
-    return findSecrets(readFileSync(from, "utf8")).length === 0;
+    return !holdsSecret(readFileSync(from, "utf8"));
   } catch (error) {
     if (["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(error.code)) return false;
     throw error;
@@ -342,10 +350,12 @@ function redact(text) {
     .replace(/(bearer\s+)[^\s"',}]+/gi, "$1<redacted>")
     .replace(/((?:api[-_]?key|token|secret|password)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, "$1<redacted>")
     .replace(/\b(sk|key|oc)[-_][A-Za-z0-9_-]{12,}/g, "<redacted>");
-  return findSecrets(cleaned).length > 0 ? "the error held a secret, so it is not shown" : cleaned;
+  return holdsSecret(cleaned) ? "the error held a secret, so it is not shown" : cleaned;
 }
 
-function promptFor({ question, context, angles }, index, hasRepo) {
+const MAX_SKIPPED_NAMES = 100;
+
+function promptFor({ question, context, angles }, index, repo) {
   const { title, brief } = angles[index];
   const others = angles.filter((_, at) => at !== index).map((angle) => `- ${angle.title}`);
   return [
@@ -353,7 +363,8 @@ function promptFor({ question, context, angles }, index, hasRepo) {
     context && `# Context\n\n${context}`,
     `# Your angle\n\n**${title}**${brief && `\n\n${brief}`}`,
     others.length > 0 && `# Angles other workers have\n\nLeave these to them:\n\n${others.join("\n")}`,
-    hasRepo ? "# Code\n\nYour working directory is a copy of the repository the question is about. Read what bears on your angle, and cite paths relative to it." : "# Code\n\nNo repository comes with this question. Your working directory is empty.",
+    repo ? "# Code\n\nYour working directory is a copy of the repository the question is about. Read what bears on your angle, and cite paths relative to it." : "# Code\n\nNo repository comes with this question. Your working directory is empty.",
+    repo?.skipped.length > 0 && `These files exist in the repository but were left out of your copy, so do not report them as missing:\n\n${repo.skipped.slice(0, MAX_SKIPPED_NAMES).map((path) => `- ${path}`).join("\n")}${repo.skipped.length > MAX_SKIPPED_NAMES ? `\n- and ${repo.skipped.length - MAX_SKIPPED_NAMES} more` : ""}`,
   ].filter(Boolean).join("\n\n");
 }
 
@@ -415,7 +426,8 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
         rateLimitsInARow += 1;
         if (rateLimitsInARow >= MAX_RATE_LIMITS_IN_A_ROW || nextRetryAt > deadline) end("rate-limited", `OpenCode Go kept answering 429: ${error.message}`);
       } else if (type === "error") {
-        eventError = error?.message ?? error?.data?.message ?? JSON.stringify(error ?? "unknown error");
+        const message = error?.message ?? error?.data?.message;
+        eventError = typeof message === "string" ? message : JSON.stringify(error ?? "unknown error");
       }
     };
     const onLine = (line) => {
@@ -434,7 +446,9 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
       lines.forEach(onLine);
     });
     child.stderr.setEncoding("utf8").on("data", (chunk) => {
-      stderr = (stderr + chunk).slice(-4000);
+      stderr += chunk;
+      // Cut at a line end: half a token would get past `redact`.
+      if (stderr.length > MAX_STDERR_CHARS) stderr = stderr.slice(-MAX_STDERR_CHARS).replace(/^[^\n]*\n?/, "");
     });
     child.stdin.on("error", () => {});
     child.stdin.end(prompt);
@@ -474,8 +488,8 @@ function runWorker({ prompt, title, effort, timeoutMs, env, cwd }) {
 }
 
 function judge({ complete, reason, ended, exitCode, spawnError, eventError, stderr }) {
-  // A worker that wrote its whole report and then hung has still done its job.
-  if (complete && (ended?.status === "timeout" || (!ended && exitCode === 0))) return { status: "ok" };
+  // A worker that wrote its whole report and then hung or crashed has still done its job.
+  if (complete && (!ended || ended.status === "timeout")) return { status: "ok" };
   if (ended) return ended;
   if (spawnError) return { status: "failed", error: spawnError.message };
   if (eventError) return { status: "failed", error: eventError };
@@ -499,6 +513,8 @@ try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
   if (!(error instanceof UsageError)) throw error;
-  console.error(error.message);
-  process.exitCode = 2;
+  // Ctrl-C reaches the `opencode` that checks the login too, and its death looks like a failed check.
+  await nextTick();
+  if (!interrupted) console.error(error.message);
+  process.exitCode = interrupted ? 130 : 2;
 }

@@ -54,7 +54,7 @@ JSON
 
 | Flag | Default | Use |
 | --- | --- | --- |
-| `--repo <dir>` | none | Give workers a copy of the repository's files, or of one folder in it. Git history, submodules, symlinks and ignored files stay out, and so do env files, keys and files with a token in them. `manifest.json` lists what was skipped. |
+| `--repo <dir>` | none | Give workers a copy of the repository's files, or of one folder in it. Git history, submodules, symlinks and ignored files stay out, and so do env files, keys, files with a recognisable token in them and files over 5 MB. `manifest.json` lists what was skipped. |
 | `--out <dir>` | `/tmp/breadth-<time>-<question>` | Where the reports go. It must be empty, and ignored when it is inside a Git checkout. |
 | `--concurrency <n>` | 10 | Workers at once, up to 20. |
 | `--effort max\|high` | `max` | `high` answers sooner and digs less. |

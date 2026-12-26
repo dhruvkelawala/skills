@@ -18,7 +18,7 @@ const { spawn } = require("node:child_process");
 const args = process.argv.slice(2);
 const log = (entry) => fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(entry) + "\\n");
 if (args[0] === "--version") { console.log(process.env.FAKE_VERSION || "opencode v2.6.7"); process.exit(0); }
-if (args[0] === "models") { if (process.env.FAKE_SLOW_MODELS) { log({ at: "models" }); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); } console.log(process.env.FAKE_MODELS ?? "opencode/free\\nopencode-go/deepseek-v4.1-flash\\nopencode-go/glm-5.4"); process.exit(0); }
+if (args[0] === "models") { if (process.env.FAKE_SLOW_MODELS) { log({ at: "models", pid: process.pid }); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); } console.log(process.env.FAKE_MODELS ?? "opencode/free\\nopencode-go/deepseek-v4.1-flash\\nopencode-go/glm-5.4"); process.exit(0); }
 const emit = (type, rest) => fs.writeSync(1, JSON.stringify({ type, sessionID: "ses_1", ...rest }) + "\\n");
 const text = (messageID, value) => emit("text", { part: { messageID, text: value } });
 const finish = (reason, messageID = "m1") => emit("step_finish", { part: { messageID, reason, tokens: { input: 100, output: 20, reasoning: 30, cache: { read: 5 } } } });
@@ -45,7 +45,8 @@ if (/hangs/.test(angle)) {
   console.error("segfault");
   process.exit(3);
 } else if (/leaks/.test(angle)) {
-  console.error("Bearer " + "tok".repeat(400) + " x-api-key: hunter2hunter2 ghp_" + "a1B2".repeat(9));
+  for (let i = 0; i < 60; i++) console.error("Bearer " + "tok".repeat(400));
+  console.error("x-api-key: hunter2hunter2 ghp_" + "a1B2".repeat(9));
   process.exit(3);
 } else if (/says nothing/.test(angle)) {
   text("m1", "Let me look.");
@@ -62,6 +63,9 @@ if (/hangs/.test(angle)) {
   text("m1", "done");
   finish("stop");
   process.exit(0);
+} else if (/odd error/.test(angle)) {
+  emit("error", { error: { message: { code: 7 } } });
+  process.exit(1);
 } else if (/odd events/.test(angle)) {
   fs.writeSync(1, 'null\\nnot json\\n{"type":"text"}\\n');
   text("m1", "still fine");
@@ -131,6 +135,7 @@ test("bad input is refused before any worker starts", async (t) => {
     ["21 angles", Array.from({ length: 21 }, (_, i) => `angle ${i}`), [], /1 to 20 angles/],
     ["the same angle twice", ["Prior art", "prior art"], [], /each worker needs its own/],
     ["an angle with no title", [{ brief: "look" }], [], /angle 1 has no title/],
+    ["a title that is not one plain line", ["a\0b"], [], /one plain line/],
     ["an unknown effort", ["a"], ["--effort", "low"], /max or high/],
     ["too much concurrency", ["a"], ["--concurrency", "21"], /1 to 20/],
     ["a zero timeout", ["a"], ["--timeout", "0"], /1 to 7200/],
@@ -252,10 +257,10 @@ test("a finished run leaves one report per worker and a manifest, and nothing el
 
 test("one worker's failure is recorded with its cause while the others still report", (t) => {
   const box = sandbox(t);
-  const result = box.run(["fine", "provider error", "crashes", "says nothing", "cut off", "writes a file", "limited forever", "limited until tomorrow", "leaks", "odd events"]);
+  const result = box.run(["fine", "provider error", "crashes", "says nothing", "cut off", "writes a file", "limited forever", "limited until tomorrow", "leaks", "odd events", "odd error"]);
   assert.equal(result.status, 1, result.stderr);
   const { workers, counts } = box.manifest();
-  assert.deepEqual(counts, { ok: 2, failed: 6, "rate-limited": 2 });
+  assert.deepEqual(counts, { ok: 2, failed: 7, "rate-limited": 2 });
   const errors = Object.fromEntries(workers.map(({ angle, error }) => [angle, error]));
   assert.equal(errors.fine, null);
   assert.match(errors["provider error"], /^rejected Authorization/);
@@ -308,8 +313,10 @@ test("interrupting the run stops its workers and accounts for the ones that neve
 test("an interrupt before the workers start leaves nothing behind", async (t) => {
   const box = sandbox(t);
   const { exited, child } = start({ ...box, env: { ...box.env, FAKE_SLOW_MODELS: "1" } }, ["a"]);
-  await until("the login check", () => box.log().find(({ at }) => at === "models"));
-  child.kill("SIGTERM");
+  const check = await until("the login check", () => box.log().find(({ at }) => at === "models"));
+  // Ctrl-C in a terminal reaches both.
+  child.kill("SIGINT");
+  process.kill(check.pid, "SIGINT");
   assert.equal(await exited, 130);
   assert.deepEqual(readdirSync(join(box.dir, "tmp")), []);
   assert.equal(box.log().some(({ at }) => at === "start"), false);
@@ -329,7 +336,7 @@ function repository(t) {
   const git = (...args) => assert.equal(spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]).status, 0);
   git("init", "-q");
   writeFileSync(join(box.dir, "outside.txt"), "outside");
-  const files = { "src/a.js": "1", ".gitignore": "ignored/\n", ".env": "SECRET=1", ".env.example": "SECRET=", "src/prod.env": "SECRET=1", "server.pem": "key", ".envrc": "export SECRET=1", "terraform.tfvars": "secret = 1", "notes.md": `token ghp_${"a1B2".repeat(9)}`, "moved/a.txt": "1" };
+  const files = { "src/a.js": "1", ".gitignore": "ignored/\n*.json\n", ".env": "SECRET=1", ".env.example": "SECRET=", "src/prod.env": "SECRET=1", "server.pem": "key", ".envrc": "export SECRET=1", "terraform.tfvars": "secret = 1", "config.js": `key = "sk-${"a1".repeat(20)}"`, "notes.md": `token ghp_${"a1B2".repeat(9)}`, "moved/a.txt": "1" };
   for (const [path, text] of Object.entries(files)) writeFileSync(join(repo, path), text);
   symlinkSync(join(box.dir, "outside.txt"), join(repo, "link.txt"));
   git("add", "-A", "-f");
@@ -349,9 +356,10 @@ test("--repo gives workers a copy without secrets, symlinks or ignored files", (
   const result = box.run(["a"], ["--repo", box.repo]);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(box.log()[0].files, [".env.example", ".gitignore", "src", "src/a.js", "src/new.js"]);
+  assert.match(box.log()[0].prompt, /left out of your copy[\s\S]*- notes\.md/);
   const { skipped, ...copied } = box.manifest().repo;
   assert.deepEqual(copied, { path: box.repo, files: 4 });
-  for (const path of [".env", ".envrc", "link.txt", "moved/a.txt", "notes.md", "server.pem", "src/prod.env", "terraform.tfvars"]) assert.ok(skipped.includes(path), path);
+  for (const path of [".env", ".envrc", "config.js", "link.txt", "moved/a.txt", "notes.md", "server.pem", "src/prod.env", "terraform.tfvars"]) assert.ok(skipped.includes(path), path);
 });
 
 test("--repo refuses a folder with nothing to read, so no worker claims to have read it", (t) => {
