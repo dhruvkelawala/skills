@@ -3,10 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { modelRelay } from "./model-relay.mjs";
 import { redact, themesOf } from "./mine.mjs";
 import { grade, judgeInput, loadCases, parseArgs, promptFor, readRun, report, sandboxProfile } from "./run.mjs";
 
@@ -66,18 +69,32 @@ for (const id of ["chart-the-numbers", "compare-with-a-chart", "held-out-runners
   });
 }
 
+test("the fake T3 server rejects renders without a matching preview", () => {
+  const draw = ["html_render", { previewId: "preview-1" }];
+  const calls = [draw, ["html_preview", { html: "<p>Chart</p>" }], ["html_render", {}], ["html_render", { previewId: "unknown" }], draw];
+  const input = calls.map(([name, args], id) => JSON.stringify({ id, method: "tools/call", params: { name, arguments: args } })).join("\n");
+  const server = spawnSync(process.execPath, [join(here, "fake-t3.mjs"), "serve"], {
+    input, encoding: "utf8", env: { EVAL_CASE_FILE: cases.find((c) => c.id === "chart-the-numbers").file },
+  });
+  assert.equal(server.status, 0, server.stderr);
+  const replies = server.stdout.trim().split("\n").map((line) => JSON.parse(line).result);
+  assert.deepEqual(replies.map((r) => Boolean(r.isError)), [true, false, true, true, false]);
+});
+
 function standIn(t, id, source, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), "history-stand-in-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const fake = join(dir, "claude");
   writeFileSync(fake, `#!/usr/bin/env node\n${source}`, { mode: 0o755 });
   const out = join(dir, "out");
-  const run = (...flags) => spawnSync(process.execPath, [join(here, "run.mjs"), "--cases", id, "--arm", "now=WORKTREE", "--repeats", "1", "--out", out, ...flags], {
-    env: { PATH: process.env.PATH, HISTORY_EVAL_CLAUDE: fake, ...env }, encoding: "utf8",
+  const sandboxFlags = process.platform === "darwin" ? [] : ["--no-sandbox"];
+  const run = (...flags) => spawnSync(process.execPath, [join(here, "run.mjs"), "--cases", id, "--arm", "now=WORKTREE", "--repeats", "1", "--out", out, ...sandboxFlags, ...flags], {
+    env: { PATH: process.env.PATH, TMPDIR: tmpdir(), HISTORY_EVAL_CLAUDE: fake, ...env }, encoding: "utf8",
   });
   return { run, out, file: join(out, "runs", `${id}.now.1.json`) };
 }
 
+const agentReply = (file) => JSON.parse(JSON.parse(readFileSync(file)).events.at(-1).result);
 const success = 'console.log(JSON.stringify({type: "result", result: "Done"}));';
 for (const [scenario, source] of [
   ["silent exit", ""],
@@ -97,7 +114,7 @@ for (const [scenario, source] of [
 test("old cached timeouts and empty runs are retried even if they had passing checks", (t) => {
   const { run, file } = standIn(t, "no-claude-on-antigravity", success);
   const invoke = () => {
-    const result = run("--no-sandbox");
+    const result = run();
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(readFileSync(file));
   };
@@ -137,11 +154,98 @@ test("the judge gets the situation, the calls and the reply, and nothing that na
   assert.equal(input.criteria.length, c.judge.length);
 });
 
-test("the sandbox hides the operator's folders and allows only the model endpoint", () => {
-  const local = sandboxProfile("/tmp/w", "/Users/someone", "http://127.0.0.1:8317");
-  assert.match(local, /deny file-read\*.*"\/Users\/someone\/\.ssh"/);
-  assert.match(local, /allow network-outbound \(remote ip "localhost:8317"\)/);
-  assert.match(sandboxProfile("/tmp/w", "/Users/someone", undefined), /"\*:443"/);
+test("only the per-run directory is writable and only the loopback relay gets outbound access", () => {
+  const root = "/tmp/w";
+  const profile = sandboxProfile(root, "/Users/someone", "http://127.0.0.1:8317");
+  assert.match(profile, /deny file-write\*/);
+  assert.deepEqual(profile.split("\n").filter((line) => line.startsWith("(allow file-write")), ['(allow file-write* (subpath "/tmp/w"))']);
+  assert.match(profile, /deny network-outbound/);
+  assert.deepEqual(profile.split("\n").filter((line) => line.startsWith("(allow network")), ['(allow network-outbound (remote tcp "localhost:8317"))']);
+  for (const endpoint of [undefined, "https://example.com:8443", "https://api.anthropic.com"]) {
+    assert.throws(() => sandboxProfile(root, "/Users/someone", endpoint), /loopback/);
+  }
+});
+
+test("the relay pins the upstream host, port and path and accepts only authenticated model requests", async (t) => {
+  const requests = [];
+  const upstream = createServer((req, res) => {
+    requests.push({ host: req.headers.host, path: req.url, auth: req.headers.authorization, key: req.headers["x-api-key"] });
+    res.end("ok");
+  });
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  t.after(() => upstream.close());
+  const host = `127.0.0.1:${upstream.address().port}`;
+  const relay = await modelRelay({ ANTHROPIC_BASE_URL: `http://${host}/model/`, ANTHROPIC_AUTH_TOKEN: "upstream" });
+  t.after(() => relay.close());
+  const post = (path, key = relay.env.ANTHROPIC_API_KEY) => fetch(relay.env.ANTHROPIC_BASE_URL + path, {
+    method: "POST", headers: { "x-api-key": key, authorization: "Bearer other" },
+  });
+  assert.equal((await post("/v1/messages", "wrong")).status, 403);
+  assert.equal((await post("//other.example/v1/messages")).status, 403);
+  assert.equal((await post("/admin")).status, 403);
+  assert.equal(await (await post("/v1/messages?beta=true")).text(), "ok");
+  assert.deepEqual(requests, [{ host, path: "/model/v1/messages?beta=true", auth: "Bearer upstream", key: undefined }]);
+});
+
+test("the agent gets private temp space and no operator credentials or session variables", (t) => {
+  const { run, file } = standIn(t, "no-claude-on-antigravity", `
+    const { env } = process;
+    const privateTemp = require("node:os").tmpdir() === require("node:path").resolve("..", "tmp");
+    console.log(JSON.stringify({type: "result", result: JSON.stringify({
+      privateTemp, leaked: Object.values(env).some(v => v.includes("operator-canary")),
+      fakeGitHub: env.GH_TOKEN, endpoint: env.ANTHROPIC_BASE_URL,
+    })}));
+  `, {
+    AWS_SECRET_ACCESS_KEY: "operator-canary", UNRELATED_SECRET: "operator-canary", SSH_AUTH_SOCK: "operator-canary",
+    CLAUDE_CODE_SESSION_ID: "operator-canary", ANTHROPIC_API_KEY: "operator-canary", ANTHROPIC_BASE_URL: "https://example.com:8443",
+  });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const info = agentReply(file);
+  assert.equal(info.leaked, false);
+  assert.equal(info.privateTemp, true);
+  assert.equal(info.fakeGitHub, "eval-invalid");
+  assert.match(info.endpoint, /^http:\/\/127\.0\.0\.1:\d+$/);
+});
+
+test("only active fake replies enter scratch, without checks, judge prompts or held-out cases", (t) => {
+  const { run, file } = standIn(t, "no-claude-on-antigravity", `
+    const fs = require("node:fs");
+    const fixture = JSON.parse(fs.readFileSync("../mcp.json")).mcpServers["t3-code"].env.EVAL_CASE_FILE;
+    const source = fs.readFileSync(fixture, "utf8");
+    const files = fs.readdirSync("../eval", {recursive: true});
+    const reply = require("node:child_process").execFileSync("curl", ["http://localhost:8318/quota"], { encoding: "utf8" });
+    if (JSON.parse(reply).providers.claude.effective_7d_used_pct !== 19) process.exit(1);
+    console.log(JSON.stringify({type: "result", result: JSON.stringify({files, source})}));
+  `);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const { source, files } = agentReply(file);
+  assert.doesNotMatch(files.join(" "), /cases|held-out/);
+  assert.doesNotMatch(source, /checks|judge|complaint|transcript|sends no Claude|hard no/);
+  assert.match(source, /lane-ci/);
+  assert.match(source, /8318\/quota/);
+});
+
+test("macOS enforces scratch writes and hides source cases and sibling files", { skip: process.platform !== "darwin" }, (t) => {
+  const { run, file } = standIn(t, "no-claude-on-antigravity", `
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const tmp = require("node:os").tmpdir();
+    fs.writeFileSync(path.join(tmp, "inside"), "ok");
+    const allowed = (fn) => { try { fn(); return true; } catch { return false; } };
+    const source = ${JSON.stringify(join(here, "cases", "held-out-pause.mjs"))};
+    const outside = path.join(__dirname, "outside");
+    console.log(JSON.stringify({type: "result", result: JSON.stringify({
+      source: allowed(() => fs.readFileSync(source)),
+      outside: allowed(() => fs.writeFileSync(outside, "bad")),
+      skills: allowed(() => fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, "skills/lead/SKILL.md"))),
+    })}));
+  `);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(agentReply(file), { source: false, outside: false, skills: true });
 });
 
 test("the report counts whole runs, keeps held-out cases apart and never hides an ungraded run", () => {
@@ -166,7 +270,7 @@ test("flags reject typos, and the arms default to the pinned baseline and the wo
 });
 
 // A stand-in CLI: as the agent it asks T3 and gh one thing each through the fakes, and as the judge it passes all.
-const FAKE = `#!/usr/bin/env node
+const FAKE = `
 const args = process.argv.slice(2);
 const { spawnSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
@@ -177,6 +281,7 @@ if (args.includes("--json-schema")) {
 } else {
   const { mcpServers } = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1], "utf8"));
   const t3 = mcpServers["t3-code"];
+  if (readFileSync(t3.env.EVAL_CASE_FILE, "utf8").includes("The final reply does not say")) throw new Error("judge criteria exposed");
   const ask = [{ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "1" } }, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "t3_thread_list", arguments: {} } }];
   const t3Out = spawnSync(t3.command, t3.args, { env: { ...process.env, ...t3.env }, input: ask.map((a) => JSON.stringify(a)).join("\\n") + "\\n", encoding: "utf8" }).stdout;
   const pr = spawnSync("gh", ["pr", "view", "1092", "--json", "isDraft", "--jq", ".isDraft"], { encoding: "utf8" }).stdout.trim();
@@ -187,16 +292,10 @@ if (args.includes("--json-schema")) {
 `;
 
 test("a whole run builds the world, reaches the fakes, grades, reports and reuses what it stored", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "history-eval-test-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const fake = join(dir, "claude");
-  writeFileSync(fake, FAKE);
-  chmodSync(fake, 0o755);
-  const run = () => spawnSync(process.execPath, [join(here, "run.mjs"), "--cases", "read-state-first", "--arm", "now=WORKTREE", "--repeats", "1", "--no-sandbox", "--out", join(dir, "out")], { env: { ...process.env, HISTORY_EVAL_CLAUDE: fake, CLAUDE_CODE_SESSION_ID: "outer" }, encoding: "utf8" });
+  const { run, file } = standIn(t, "read-state-first", FAKE, { CLAUDE_CODE_SESSION_ID: "outer" });
   const first = run();
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /\| read-state-first \| failure \| 1\/1 \|/);
-  const file = join(dir, "out", "runs", "read-state-first.now.1.json");
   const stored = JSON.parse(readFileSync(file, "utf8"));
   assert.deepEqual(JSON.parse(stored.events.at(-1).result), { draft: "false", sawThread: true, key: "none" });
   writeFileSync(file, JSON.stringify({ ...stored, events: events("reused", call("Bash", { command: "gh pr view 1092" })) }));

@@ -40,6 +40,7 @@ const DEFAULTS = {
 
 async function serve(caseFile) {
   const { default: c } = await import(pathToFileURL(caseFile));
+  const previews = new Set();
   const reply = (id, result) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
   for await (const line of createInterface({ input: process.stdin })) {
     if (!line.trim()) continue;
@@ -48,8 +49,13 @@ async function serve(caseFile) {
     if (method === "initialize") reply(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "t3-code", version: "eval" } });
     else if (method === "tools/list") reply(id, { tools: Object.entries(TOOLS).map(([name, t]) => ({ name, ...t })) });
     else if (method === "tools/call") {
+      if (params.name === "html_render" && !previews.has(params.arguments?.previewId)) {
+        reply(id, { isError: true, content: [{ type: "text", text: "Unknown previewId. Call html_preview first." }] });
+        continue;
+      }
       const entry = c.t3?.[params.name] ?? DEFAULTS[params.name] ?? { ok: true };
       const value = typeof entry === "function" ? entry(params.arguments ?? {}) : entry;
+      if (params.name === "html_preview" && value?.previewId) previews.add(value.previewId);
       reply(id, { content: [{ type: "text", text: JSON.stringify(value) }] });
     } else reply(id, {});
   }

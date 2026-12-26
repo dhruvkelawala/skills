@@ -2,7 +2,7 @@
 
 Measured on 25 December 2026: 27 cases, 3 runs per case, arm and model, 324 graded runs. `before` is the skills at `150d37a` and `after` at `7a5a931`. The judge was Claude Sonnet 5.6 at medium.
 
-A run counts only when every check of its case is met.
+**Historical scores.** These runs predate the sandbox and grading fixes. The agent could read the case files, a render attempt counted even if it failed, and timeouts could score as passes. The figures below have not been rerun with the corrected harness.
 
 | Runs with every check met | Opus 5.6 before | Opus 5.6 after | Opus 5.5 before | Opus 5.5 after |
 | --- | ---: | ---: | ---: | ---: |

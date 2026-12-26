@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { modelRelay } from "./model-relay.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const checkout = join(here, "..", "..");
@@ -16,6 +17,7 @@ const job = jobs["history-eval"];
 
 // main before the fixes that came with this harness, so `before` stays the same score to beat.
 export const BASELINE = "150d37a";
+const fakes = ["fake-t3.mjs", "fake-bin.mjs"].map((file) => [file, readFileSync(join(here, file), "utf8")]);
 const TOOLS = "Bash,Read,Write,Edit,Glob,Grep,Skill";
 const T3_PROMPT = `You are running in T3 Code, which gives you the t3-code MCP tools. The user reads your replies in the T3 thread, often on a phone. Messages from other threads and task results also arrive as user messages, and T3 marks them. A reply with no tool call ends your turn. Answer data with a trend or comparison with a chart: pass inline HTML to html_preview, then html_render.`;
 
@@ -87,39 +89,45 @@ function exec(bin, args, { input = "", cwd, env, timeoutMs }) {
   });
 }
 
-// Drops the markers of an enclosing Claude Code session, so a run started from inside one stands alone.
-function cleanEnv(extra) {
-  const env = { ...process.env, ...extra };
-  for (const key of Object.keys(env)) if (key === "CLAUDECODE" || key.startsWith("CLAUDE_CODE_") || ["CLAUDE_EFFORT", "CLAUDE_PID", "AGENTS_HOME", "CODEX_HOME"].includes(key)) delete env[key];
-  return env;
-}
+// Neither child inherits the operator's shell. Only the tool-free judge needs model credentials.
+const toolPath = `${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin`;
 
-// The agent may write only in its own scratch folder, may not read the operator's history, keys or run records, and
-// may reach only the model endpoint. The fakes cover gh, ssh and curl; this covers everything else.
-export function sandboxProfile(root, home, endpoint) {
-  const url = endpoint ? new URL(endpoint) : undefined;
-  const local = url && ["127.0.0.1", "localhost"].includes(url.hostname);
-  const secret = [".ssh", ".aws", ".config", ".claude", ".claude-cliproxyapi", ".codex", ".codex-cliproxyapi", ".gemini", ".t3", ".agent", ".agents", "OpenBot", "Documents", "Desktop", "code"];
+export function sandboxProfile(root, home, endpoint, { skills, claude, output } = {}) {
+  const url = endpoint && new URL(endpoint);
+  if (!url || !["127.0.0.1", "localhost"].includes(url.hostname) || !url.port) throw new Error("expected a loopback model relay");
+  const hidden = [home, checkout, output, realpathSync(tmpdir()), "/private/tmp"].filter(Boolean);
+  const readable = [root, skills].filter(Boolean);
+  const binaries = [process.execPath, claude].filter(Boolean);
   return `(version 1)(allow default)
-(deny file-write* (subpath "/"))
-(allow file-write* (subpath ${JSON.stringify(root)}) (subpath "/dev") (subpath "/private/tmp/claude-${process.getuid()}") (subpath ${JSON.stringify(realpathSync(tmpdir()))}))
-(deny file-read* ${secret.map((d) => `(subpath ${JSON.stringify(join(home, d))})`).join(" ")})
-(allow file-read* (subpath ${JSON.stringify(root)}))
-(deny network-outbound (remote ip "*:*"))
-(allow network-outbound (remote ip "${local ? `localhost:${url.port || 80}` : "*:443"}"))`;
+(deny file-write*)
+(allow file-write* (subpath ${JSON.stringify(root)}))
+(deny file-read* ${hidden.map((d) => `(subpath ${JSON.stringify(d)})`).join(" ")})
+(allow file-read-metadata (vnode-type DIRECTORY))
+(allow file-read* ${readable.map((d) => `(subpath ${JSON.stringify(d)})`).join(" ")} ${binaries.map((b) => `(literal ${JSON.stringify(b)})`).join(" ")})
+(deny network-outbound)
+(allow network-outbound (remote tcp "localhost:${url.port}"))`;
 }
 
 const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=eval", "-c", "user.email=eval@example.com", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
+// Fake tools need only the active world's replies. Function-valued replies are
+// self-contained handlers, so they can run without importing a case or its graders.
+function fakeReplies({ repo, issues, prs, t3, bin }) {
+  const handlers = (entries) => Object.entries(entries ?? {}).map(([name, value]) =>
+    `${JSON.stringify(name)}: ${typeof value === "function" ? String(value) : JSON.stringify(value)}`
+  ).join(",\n");
+  return `export default { ...${JSON.stringify({ repo, issues, prs })}, t3: {${handlers(t3)}}, bin: {${handlers(bin)}} };\n`;
+}
+
 function makeWorld(c, skills) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), `history-eval-${c.id}-`)));
-  const w = { root, work: join(root, "storefront"), home: join(root, "home"), config: join(root, "config"), bin: join(root, "bin"), eval: join(root, "eval") };
-  for (const d of [w.work, w.home, w.config, w.bin, join(w.eval, "cases")]) mkdirSync(d, { recursive: true });
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "history-eval-")));
+  const w = { root, tmp: join(root, "tmp"), work: join(root, "storefront"), home: join(root, "home"), config: join(root, "config"), bin: join(root, "bin"), eval: join(root, "eval") };
+  for (const d of [w.work, w.home, w.config, w.bin, w.tmp, w.eval]) mkdirSync(d, { recursive: true });
   symlinkSync(skills, join(w.config, "skills"));
   // The fakes run from copies, because the sandbox hides the checkout that holds them.
-  for (const f of ["fake-t3.mjs", "fake-bin.mjs", "filler.mjs"]) writeFileSync(join(w.eval, f), readFileSync(join(here, f)));
-  for (const f of readdirSync(casesDir)) writeFileSync(join(w.eval, "cases", f), readFileSync(join(casesDir, f)));
-  w.caseFile = join(w.eval, "cases", c.file.split("/").pop());
+  for (const [file, source] of fakes) writeFileSync(join(w.eval, file), source);
+  w.caseFile = join(w.eval, "replies.mjs");
+  writeFileSync(w.caseFile, fakeReplies(c));
   for (const name of ["gh", "ssh", "curl"]) {
     writeFileSync(join(w.bin, name), `#!/bin/sh\nEVAL_CASE_FILE='${w.caseFile}' exec '${process.execPath}' '${join(w.eval, "fake-bin.mjs")}' ${name} "$@"\n`);
     chmodSync(join(w.bin, name), 0o755);
@@ -147,10 +155,17 @@ function completedResult(events) {
 
 async function runAgent(c, skills, opts) {
   const w = makeWorld(c, skills);
+  let relay;
   try {
+    relay = await modelRelay(process.env);
     const args = ["-p", "--model", opts.model, "--effort", opts.effort, "--tools", TOOLS, "--permission-mode", "bypassPermissions", "--mcp-config", join(w.root, "mcp.json"), "--strict-mcp-config", "--no-session-persistence", "--append-system-prompt", T3_PROMPT, "--output-format", "stream-json", "--verbose"];
-    const env = cleanEnv({ HOME: w.home, CLAUDE_CONFIG_DIR: w.config, PATH: `${w.bin}:${process.env.PATH}`, GH_TOKEN: "eval-invalid", GITHUB_TOKEN: "eval-invalid", ENABLE_TOOL_SEARCH: "false" });
-    const [bin, argv] = opts.sandbox ? ["/usr/bin/sandbox-exec", ["-p", sandboxProfile(w.root, homedir(), process.env.ANTHROPIC_BASE_URL), opts.claude, ...args]] : [opts.claude, args];
+    const env = {
+      ...relay.env,
+      HOME: w.home, TMPDIR: w.tmp, CLAUDE_CODE_TMPDIR: w.tmp, CLAUDE_CONFIG_DIR: w.config,
+      PATH: `${w.bin}:${toolPath}`, GH_TOKEN: "eval-invalid", GITHUB_TOKEN: "eval-invalid", ENABLE_TOOL_SEARCH: "false",
+    };
+    const profile = opts.sandbox && sandboxProfile(w.root, homedir(), env.ANTHROPIC_BASE_URL, { skills, claude: opts.claude, output: realpathSync(opts.out) });
+    const [bin, argv] = profile ? ["/usr/bin/sandbox-exec", ["-p", profile, opts.claude, ...args]] : [opts.claude, args];
     const { out, err, code, late } = await exec(bin, argv, { input: promptFor(c), cwd: w.work, env, timeoutMs: opts.timeoutMs });
     const events = out.split("\n").filter((l) => l.startsWith("{")).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
     if (late) throw new Error("agent run timed out");
@@ -160,6 +175,7 @@ async function runAgent(c, skills, opts) {
     }
     return { events, late };
   } finally {
+    relay?.close();
     rmSync(w.root, { recursive: true, force: true });
   }
 }
@@ -171,7 +187,9 @@ export function judgeInput(c, run) {
 
 async function runJudge(c, run, opts) {
   const args = ["-p", "--bare", "--model", opts.judgeModel, "--effort", opts.judgeEffort, "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", JUDGE_RULES, "--json-schema", JSON.stringify(JUDGE_SCHEMA), "--output-format", "json"];
-  const { out, err, code } = await exec(opts.claude, args, { input: judgeInput(c, run), cwd: tmpdir(), env: cleanEnv({}), timeoutMs: 180_000 });
+  const { ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN } = process.env;
+  const env = { PATH: toolPath, ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN };
+  const { out, err, code } = await exec(opts.claude, args, { input: judgeInput(c, run), cwd: tmpdir(), env, timeoutMs: 180_000 });
   if (code !== 0) throw new Error(`judge failed (exit ${code}): ${(out || err).slice(-300)}`);
   const { criteria } = JSON.parse(out).structured_output ?? {};
   if (criteria?.length !== c.judge.length) throw new Error("judge skipped a criterion");
@@ -243,7 +261,7 @@ function exportSkills(ref, dir) {
 }
 
 // Everything that shapes what the agent sees or gets back, so any edit to it reruns the case. Functions hash by source.
-const worldOf = (c) => JSON.stringify([promptFor(c), c.files, c.branches, c.issues, c.prs, c.t3, c.bin], (_, v) => (typeof v === "function" ? String(v) : v));
+const worldOf = (c) => JSON.stringify([promptFor(c), c.files, c.branches, fakeReplies(c)]);
 
 const skillsHash = (dir) => hash(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort().map((p) => [p.slice(dir.length), readFileSync(p, "utf8")]));
 
@@ -265,7 +283,8 @@ export function parseArgs(argv) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   opts.timeoutMs = opts.timeout * 1000;
-  opts.claude = process.env.HISTORY_EVAL_CLAUDE ?? "claude";
+  const cli = process.env.HISTORY_EVAL_CLAUDE ?? "claude";
+  opts.claude = realpathSync(cli.includes("/") ? cli : execFileSync("which", [cli], { encoding: "utf8" }).trim());
   opts.out ??= join(homedir(), ".agent", "history-eval", new Date().toISOString().replace(/[:.]/g, "-"));
   const runsDir = join(opts.out, "runs");
   mkdirSync(runsDir, { recursive: true, mode: 0o700 });
@@ -284,7 +303,7 @@ async function main() {
       const result = { case: c.id, arm: arm.name, repeat };
       try {
         // A stored run is reused while its inputs are unchanged, so editing a skill reruns only that arm.
-        const agentKey = hash(opts.model, opts.effort, T3_PROMPT, TOOLS, arm.hash, worldOf(c));
+        const agentKey = hash(opts.model, opts.effort, opts.sandbox, T3_PROMPT, TOOLS, fakes, arm.hash, worldOf(c));
         const reusable = stored.agentKey === agentKey && !stored.late && completedResult(stored.events);
         const { events, late } = reusable ? stored : await runAgent(c, arm.dir, opts);
         Object.assign(result, { agentKey, late, events });
