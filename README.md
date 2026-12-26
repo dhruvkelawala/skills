@@ -7,6 +7,7 @@
 | [apr](skills/apr/SKILL.md) | Autoreview from a pinned base, commit, push, open or update a ready-for-review PR, then watch and repair PR review findings until clean. |
 | [arena](skills/arena/SKILL.md) | Run N isolated candidates or coverage workers, then select and verify one result or combine an evidenced report. Combines pstack's arena and swarm. (pstack) |
 | [blast-radius](skills/blast-radius/SKILL.md) | Check what a change could break outside the diff after a build and before merge, and prove the key safety assumption by running real code. (pstack) |
+| [breadth](skills/breadth/SKILL.md) | Fan one hard design, architecture, debugging or product question out to 10 (up to 20) read-only DeepSeek workers on the OpenCode Go subscription, each on its own angle, then check their claims at the source and write one answer. A bundled runner isolates the workers from your OpenCode setup and saves a report for each. |
 | [bro](skills/bro/SKILL.md) | Restate the last message in plain human language, with no jargon. |
 | [cleanup](skills/cleanup/SKILL.md) | Free disk space: a read-only audit of Git worktrees, iOS simulators, build artifacts and package-manager caches, then removal by approved bucket, with a hold list for anything that could lose work. `audit` stops after the proposal and can run as a Saturday scheduled task. (pstack) |
 | [codebase-dive](skills/codebase-dive/SKILL.md) | Learn a whole unfamiliar or agent-written codebase at your own pace, file by file, fixing as you go with a living checklist. |
