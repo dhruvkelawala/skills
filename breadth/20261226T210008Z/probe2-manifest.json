@@ -1,0 +1,378 @@
+{
+  "question": "A local Node CLI runs up to 20 LLM research workers through a coding-agent CLI (OpenCode 2.6). Each worker can read a temporary copy of a repository, search the web and fetch URLs, and must never change files, run commands, read secrets on the machine, or send repository contents to an attacker after reading a hostile page. Today the guard is OpenCode's own permission rules, a clean config folder and the filtered copy. What isolation should it add next, if any, and what is not worth adding?",
+  "startedAt": "2026-12-26T20:41:26.362Z",
+  "wallClockMs": 357295,
+  "opencodeVersion": "2.6.7",
+  "concurrency": 20,
+  "timeoutMs": 900000,
+  "repo": {
+    "path": "<disposable clone of this repository>",
+    "files": 344,
+    "skipped": 0
+  },
+  "counts": {
+    "ok": 20
+  },
+  "workers": [
+    {
+      "angle": "macOS sandbox-exec and Seatbelt profiles in 2026",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 357294,
+      "exitCode": 0,
+      "outputPath": "<out>/01-macos-sandbox-exec-and-seatbelt-profiles.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 27,
+      "tokens": {
+        "input": 133590,
+        "output": 3207,
+        "reasoning": 30476,
+        "cacheRead": 529664
+      }
+    },
+    {
+      "angle": "Linux bubblewrap and Landlock for agent CLIs",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 347097,
+      "exitCode": 0,
+      "outputPath": "<out>/02-linux-bubblewrap-and-landlock-for-agent.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 28,
+      "tokens": {
+        "input": 157775,
+        "output": 3160,
+        "reasoning": 27502,
+        "cacheRead": 1000192
+      }
+    },
+    {
+      "angle": "How Codex CLI sandboxes commands, read in its source",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 124945,
+      "exitCode": 0,
+      "outputPath": "<out>/03-how-codex-cli-sandboxes-commands-read-in.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 29,
+      "tokens": {
+        "input": 128705,
+        "output": 3557,
+        "reasoning": 10636,
+        "cacheRead": 906752
+      }
+    },
+    {
+      "angle": "How Claude Code sandboxes tools, read in its docs and source",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 170118,
+      "exitCode": 0,
+      "outputPath": "<out>/04-how-claude-code-sandboxes-tools-read-in.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 25,
+      "tokens": {
+        "input": 178368,
+        "output": 3099,
+        "reasoning": 17618,
+        "cacheRead": 801792
+      }
+    },
+    {
+      "angle": "OpenCode permission bypass reports and security advisories",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 196936,
+      "exitCode": 0,
+      "outputPath": "<out>/05-opencode-permission-bypass-reports-and-s.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 22,
+      "tokens": {
+        "input": 94458,
+        "output": 3081,
+        "reasoning": 23881,
+        "cacheRead": 364032
+      }
+    },
+    {
+      "angle": "Data exfiltration through web fetch: published attacks on coding agents",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 218873,
+      "exitCode": 0,
+      "outputPath": "<out>/06-data-exfiltration-through-web-fetch-publ.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 34,
+      "tokens": {
+        "input": 133126,
+        "output": 3685,
+        "reasoning": 24818,
+        "cacheRead": 1068544
+      }
+    },
+    {
+      "angle": "Egress proxies and domain allowlists for agents",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 256931,
+      "exitCode": 0,
+      "outputPath": "<out>/07-egress-proxies-and-domain-allowlists-for.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 33,
+      "tokens": {
+        "input": 134103,
+        "output": 4001,
+        "reasoning": 28150,
+        "cacheRead": 995840
+      }
+    },
+    {
+      "angle": "SSRF and DNS rebinding against URL deny patterns",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 187948,
+      "exitCode": 0,
+      "outputPath": "<out>/08-ssrf-and-dns-rebinding-against-url-deny.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 34,
+      "tokens": {
+        "input": 152550,
+        "output": 4129,
+        "reasoning": 20630,
+        "cacheRead": 1819904
+      }
+    },
+    {
+      "angle": "Containers and lightweight VMs per run on developer laptops",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 200071,
+      "exitCode": 0,
+      "outputPath": "<out>/09-containers-and-lightweight-vms-per-run-o.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 51,
+      "tokens": {
+        "input": 159252,
+        "output": 4453,
+        "reasoning": 18778,
+        "cacheRead": 1955328
+      }
+    },
+    {
+      "angle": "Credential isolation: brokers, scoped tokens and file descriptors",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 290025,
+      "exitCode": 0,
+      "outputPath": "<out>/10-credential-isolation-brokers-scoped-toke.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 46,
+      "tokens": {
+        "input": 192802,
+        "output": 4862,
+        "reasoning": 30451,
+        "cacheRead": 3453184
+      }
+    },
+    {
+      "angle": "Prompt injection defences with measured success rates",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 273771,
+      "exitCode": 0,
+      "outputPath": "<out>/11-prompt-injection-defences-with-measured.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 26,
+      "tokens": {
+        "input": 127123,
+        "output": 3137,
+        "reasoning": 21627,
+        "cacheRead": 747520
+      }
+    },
+    {
+      "angle": "Papers on information-flow control for LLM agents",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 190860,
+      "exitCode": 0,
+      "outputPath": "<out>/12-papers-on-information-flow-control-for-l.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 20,
+      "tokens": {
+        "input": 111272,
+        "output": 2510,
+        "reasoning": 11574,
+        "cacheRead": 653312
+      }
+    },
+    {
+      "angle": "Secret scanning of a repository copy before it is shared with a model",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 171235,
+      "exitCode": 0,
+      "outputPath": "<out>/13-secret-scanning-of-a-repository-copy-bef.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 27,
+      "tokens": {
+        "input": 113513,
+        "output": 3644,
+        "reasoning": 18389,
+        "cacheRead": 812288
+      }
+    },
+    {
+      "angle": "What Node's own permission model can and cannot restrict",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 88739,
+      "exitCode": 0,
+      "outputPath": "<out>/14-what-node-s-own-permission-model-can-and.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 20,
+      "tokens": {
+        "input": 88569,
+        "output": 2370,
+        "reasoning": 6924,
+        "cacheRead": 497152
+      }
+    },
+    {
+      "angle": "Process group and orphan cleanup on macOS and Linux",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 262159,
+      "exitCode": 0,
+      "outputPath": "<out>/15-process-group-and-orphan-cleanup-on-maco.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 32,
+      "tokens": {
+        "input": 162257,
+        "output": 3797,
+        "reasoning": 18636,
+        "cacheRead": 1427968
+      }
+    },
+    {
+      "angle": "Shared SQLite state under many parallel agent processes",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 314001,
+      "exitCode": 0,
+      "outputPath": "<out>/16-shared-sqlite-state-under-many-parallel.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 55,
+      "tokens": {
+        "input": 241653,
+        "output": 5350,
+        "reasoning": 39059,
+        "cacheRead": 2989568
+      }
+    },
+    {
+      "angle": "How OpenAI and Anthropic isolate their hosted research agents",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 110078,
+      "exitCode": 0,
+      "outputPath": "<out>/17-how-openai-and-anthropic-isolate-their-h.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 21,
+      "tokens": {
+        "input": 95233,
+        "output": 2660,
+        "reasoning": 10032,
+        "cacheRead": 340480
+      }
+    },
+    {
+      "angle": "The case that no more isolation is worth adding here",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 285991,
+      "exitCode": 0,
+      "outputPath": "<out>/18-the-case-that-no-more-isolation-is-worth.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 48,
+      "tokens": {
+        "input": 182459,
+        "output": 5291,
+        "reasoning": 30222,
+        "cacheRead": 3104512
+      }
+    },
+    {
+      "angle": "How this repository already handles untrusted input and secrets: read skills/breadth, skills/pr-watch and skills/evidence, cite path:line",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 124862,
+      "exitCode": 0,
+      "outputPath": "<out>/19-how-this-repository-already-handles-untr.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 33,
+      "tokens": {
+        "input": 73631,
+        "output": 3220,
+        "reasoning": 11449,
+        "cacheRead": 730880
+      }
+    },
+    {
+      "angle": "Threat modelling guidance for LLM tools: OWASP, NIST and vendor frameworks",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 170004,
+      "exitCode": 0,
+      "outputPath": "<out>/20-threat-modelling-guidance-for-llm-tools.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 26,
+      "tokens": {
+        "input": 137986,
+        "output": 3388,
+        "reasoning": 17851,
+        "cacheRead": 816128
+      }
+    }
+  ]
+}

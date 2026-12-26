@@ -1,0 +1,73 @@
+{
+  "question": "How does skills/breadth/scripts/run.mjs in this repository keep its workers read-only, and where could that fail?",
+  "startedAt": "2026-12-26T20:58:44.475Z",
+  "wallClockMs": 43751,
+  "opencodeVersion": "2.6.7",
+  "effort": "max",
+  "concurrency": 10,
+  "timeoutMs": 170000,
+  "repo": {
+    "path": "<disposable clone of this repository>",
+    "files": 344,
+    "skipped": []
+  },
+  "counts": {
+    "ok": 3
+  },
+  "workers": [
+    {
+      "angle": "Permissions and configuration",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 43750,
+      "exitCode": 0,
+      "outputPath": "<out>/01-permissions-and-configuration.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 8,
+      "tokens": {
+        "input": 28242,
+        "output": 1153,
+        "reasoning": 4690,
+        "cacheRead": 50432
+      }
+    },
+    {
+      "angle": "The repository copy",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 43595,
+      "exitCode": 0,
+      "outputPath": "<out>/02-the-repository-copy.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 24523,
+        "output": 923,
+        "reasoning": 4860,
+        "cacheRead": 55552
+      }
+    },
+    {
+      "angle": "Process lifetime and limits",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 36919,
+      "exitCode": 0,
+      "outputPath": "<out>/03-process-lifetime-and-limits.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 18891,
+        "output": 993,
+        "reasoning": 3930,
+        "cacheRead": 30208
+      }
+    }
+  ]
+}

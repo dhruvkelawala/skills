@@ -1,0 +1,199 @@
+{
+  "question": "A parent agent fans one hard engineering question out to about 10 parallel LLM research workers, then writes one answer from their reports. What should the parent do when it combines the reports so the final answer is more accurate than the best single report, and what makes the result worse?",
+  "startedAt": "2026-12-26T20:52:04.343Z",
+  "wallClockMs": 251007,
+  "opencodeVersion": "2.6.7",
+  "effort": "max",
+  "concurrency": 10,
+  "timeoutMs": 900000,
+  "repo": {
+    "path": "<disposable clone of this repository>",
+    "files": 344,
+    "skipped": []
+  },
+  "counts": {
+    "ok": 10
+  },
+  "workers": [
+    {
+      "angle": "Shipped multi-agent research systems",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 99788,
+      "exitCode": 0,
+      "outputPath": "<out>/01-shipped-multi-agent-research-systems.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 26,
+      "tokens": {
+        "input": 112544,
+        "output": 3386,
+        "reasoning": 10782,
+        "cacheRead": 873216
+      }
+    },
+    {
+      "angle": "Papers on aggregating LLM outputs",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 251003,
+      "exitCode": 0,
+      "outputPath": "<out>/02-papers-on-aggregating-llm-outputs.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 34,
+      "tokens": {
+        "input": 165653,
+        "output": 3905,
+        "reasoning": 19361,
+        "cacheRead": 832768
+      }
+    },
+    {
+      "angle": "Correlated errors in same-model ensembles",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 89317,
+      "exitCode": 0,
+      "outputPath": "<out>/03-correlated-errors-in-same-model-ensemble.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 26,
+      "tokens": {
+        "input": 108865,
+        "output": 2794,
+        "reasoning": 8690,
+        "cacheRead": 515328
+      }
+    },
+    {
+      "angle": "Citation and claim verification",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 150405,
+      "exitCode": 0,
+      "outputPath": "<out>/04-citation-and-claim-verification.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 28,
+      "tokens": {
+        "input": 112879,
+        "output": 3513,
+        "reasoning": 16062,
+        "cacheRead": 515328
+      }
+    },
+    {
+      "angle": "Open-source orchestrator prompts",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 90942,
+      "exitCode": 0,
+      "outputPath": "<out>/05-open-source-orchestrator-prompts.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 25,
+      "tokens": {
+        "input": 95051,
+        "output": 3236,
+        "reasoning": 7899,
+        "cacheRead": 573696
+      }
+    },
+    {
+      "angle": "Context and position effects on the parent",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 189696,
+      "exitCode": 0,
+      "outputPath": "<out>/06-context-and-position-effects-on-the-pare.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 39,
+      "tokens": {
+        "input": 128311,
+        "output": 3910,
+        "reasoning": 15779,
+        "cacheRead": 1548800
+      }
+    },
+    {
+      "angle": "Lessons from human evidence synthesis",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 210067,
+      "exitCode": 0,
+      "outputPath": "<out>/07-lessons-from-human-evidence-synthesis.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 33,
+      "tokens": {
+        "input": 136966,
+        "output": 3695,
+        "reasoning": 20150,
+        "cacheRead": 1052672
+      }
+    },
+    {
+      "angle": "How this repository already combines results",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 77327,
+      "exitCode": 0,
+      "outputPath": "<out>/08-how-this-repository-already-combines-res.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 26,
+      "tokens": {
+        "input": 43183,
+        "output": 2824,
+        "reasoning": 6466,
+        "cacheRead": 322048
+      }
+    },
+    {
+      "angle": "The case against fanning out",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 145594,
+      "exitCode": 0,
+      "outputPath": "<out>/09-the-case-against-fanning-out.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 30,
+      "tokens": {
+        "input": 128947,
+        "output": 4080,
+        "reasoning": 16845,
+        "cacheRead": 1145856
+      }
+    },
+    {
+      "angle": "Cost, latency and the right number of workers",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "effort": "max",
+      "status": "ok",
+      "elapsedMs": 144294,
+      "exitCode": 0,
+      "outputPath": "<out>/10-cost-latency-and-the-right-number-of-wor.md",
+      "error": null,
+      "rateLimits": 0,
+      "toolCalls": 45,
+      "tokens": {
+        "input": 161367,
+        "output": 5510,
+        "reasoning": 16781,
+        "cacheRead": 1198848
+      }
+    }
+  ]
+}
