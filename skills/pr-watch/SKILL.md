@@ -5,7 +5,7 @@ description: Use for /pr-watch, watching a PR's checks or reviews, fixing review
 
 # PR watch
 
-Invoke as `/pr-watch [PR number | URL] [--reviewer <login>]... [--request-comment "<text>"] [--ignore-check <name>]... [--max-repairs N] [--run-record <path>]`. With no PR argument, use the current branch's PR from `gh pr view` (REST: `gh api "repos/{owner}/{repo}/pulls?head={owner}:{branch}&state=all"`). The default repair budget is 10.
+Invoke as `/pr-watch [PR number | URL] [--reviewer <login>]... [--codex-action-reviewer <login>] [--request-comment "<text>"] [--ignore-check <name>]... [--max-repairs N] [--run-record <path>]`. With no PR argument, use the current branch's PR from `gh pr view` (REST: `gh api "repos/{owner}/{repo}/pulls?head={owner}:{branch}&state=all"`). The default repair budget is 10.
 
 The loop checks the PR with the gate script, repairs what it reports, republishes, and then asks T3 to wake the thread when the PR changes. The gate only reads GitHub, so every push and comment comes from you.
 
@@ -28,7 +28,9 @@ Resolve reviewers, the request comment and the checks to ignore from the first s
 3. Reviewers only: the logins that reviewed recent merged PRs, from `gh pr list --state merged --limit 5` and `gh pr view <n> --json reviews,comments` (REST: `gh api "repos/{owner}/{repo}/pulls?state=closed&per_page=20"` keeping PRs with a `merged_at`, then `gh api repos/{owner}/{repo}/pulls/<n>/reviews` and `gh api repos/{owner}/{repo}/issues/<n>/comments`).
 4. Otherwise, start with an empty reviewer list.
 
-Always add bots from ready-only PR review workflows in `.github/workflows/`, even with explicit reviewers. Both the gate and issue-to-pr's draft decision scan for Claude and Codex review jobs that exclude drafts at the job or reviewer step, or listen for `ready_for_review` without `opened`. The latter need an actual draft-to-ready transition during [publication](../issue-to-pr/references/publish.md). Check resolved bots and other review workflows for draft support. Pass each additional confirmed exception as `--ready-only-reviewer <login>` to both commands. Retain the run record's exceptions on every gate run.
+Add bots from ready-only review workflows in `.github/workflows/` that match this PR's target branch and changed paths, even with explicit reviewers. Fetch the PR base and head before checking paths. Both the gate and issue-to-pr's draft decision scan for Claude and Codex review jobs that exclude drafts at the job or reviewer step, or listen for `ready_for_review` without `opened`. The latter need an actual draft-to-ready transition during [publication](../issue-to-pr/references/publish.md). Check resolved bots and other review workflows for draft support. Pass each additional confirmed exception as `--ready-only-reviewer <login>` to both commands. Recheck workflow filters on each head. Keep independently configured exceptions on every gate run.
+
+For `openai/codex-action`, identify the account in the step that posts feedback. Pass `--codex-action-reviewer <login>` to both commands. The gate also accepts a sole explicit `--reviewer <login>[bot]` for that account. If the identity is unknown, stop and report it. An action can publish through a different account from the hosted Codex connector. A workflow that posts only a plain comment still lacks evidence tied to the head.
 
 A reviewer is any account that reviews PRs in this repository: a bot such as Codex, CodeRabbit, Copilot or Claude, or a human the user names. The request comment is the exact text that asks a bot to review, such as `@codex review`. Post it for a bot reviewer only, at most once per HEAD, when the gate says that bot has not covered the current HEAD.
 
@@ -102,7 +104,7 @@ Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or 
 
    ```bash
    node "$SKILL_DIR/scripts/pr-gate.mjs" --repo "$OWNER/$REPO" --pr "$PR_NUMBER" \
-     --expected-head "$HEAD_SHA" [--reviewer <login>]... [--ready-only-reviewer <login>]... [--request-comment "<text>"] \
+     --expected-head "$HEAD_SHA" [--reviewer <login>]... [--ready-only-reviewer <login>]... [--codex-action-reviewer <login>] [--request-comment "<text>"] \
      [--ignore-check "<name>"]... --held-file "$HELD" --json
    ```
 

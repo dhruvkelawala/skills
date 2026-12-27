@@ -137,7 +137,7 @@ Follow [publish](references/publish.md).
 
 This thread watches its own PR, and T3 wakes it when the PR changes. Follow [watch](references/watch.md).
 
-1. Load and follow `/pr-watch <PR URL> --max-repairs <budget left> --run-record <record path>`. Rate findings as stage 3 does. Publish each repair through `/apr --no-watch --skip-review` with the body refreshed for the new head, the repair listed as not re-reviewed, and the body checked. Require every stage 5 bot to cover the pushed head, even when the PR opened ready.
+1. Load and follow `/pr-watch <PR URL> --max-repairs <budget left> --run-record <record path>`. Rate findings as stage 3 does. Publish each repair through `/apr --no-watch --skip-review` with the body refreshed for the new head, the repair listed as not re-reviewed, and the body checked. Require every applicable stage 5 bot to cover the pushed head, even when the PR opened ready.
 2. Record each fix with `repairs.mjs add --problem <key>` before publishing, with `--priority` for a review or bot finding and `--asked` for a human's clear request.
 3. For a layer, check the predecessor. When it moved or merged, follow [resume](references/resume.md).
 4. Record `ready` on gate exit `0`. If only draft status or human approval remains, require `--for-verification` to return `ready` before `awaiting-human` for the user's review. Record `watching` for pending checks or reviewers and end the turn. Follow [watch](references/watch.md) for held replies and stops.

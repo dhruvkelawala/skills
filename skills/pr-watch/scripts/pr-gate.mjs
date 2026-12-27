@@ -319,6 +319,7 @@ function usage() {
     "  --expected-head SHA      Exact 40-char HEAD the PR must be at (required)",
     "  --reviewer LOGIN         A review agent that must cover the exact HEAD (repeatable)",
     "  --ready-only-reviewer LOGIN   Bot that skips drafts and must review the exact HEAD (repeatable)",
+    "  --codex-action-reviewer LOGIN  Account posting feedback for openai/codex-action",
     "  --request-comment TEXT   Comment text used to request a review; older reviewer evidence is stale",
     "  --allow-no-checks        A HEAD with no CI contexts counts as clean",
     "  --ignore-check NAME      Leave a named check out of the gate (repeatable, case-insensitive)",
@@ -362,6 +363,7 @@ export function parseArgs(argv) {
         break;
       case "--reviewer": args.reviewers.push(value(arg)); break;
       case "--ready-only-reviewer": args.readyOnlyReviewers.push(value(arg)); break;
+      case "--codex-action-reviewer": args.codexActionReviewer = value(arg); break;
       case "--request-comment": args.requestComment = value(arg); break;
       case "--allow-no-checks": args.allowNoChecks = true; break;
       case "--ignore-check": args.ignoreChecks.push(value(arg)); break;
@@ -392,7 +394,7 @@ async function gh(args) {
 const PR_QUERY = `query($owner:String!,$name:String!,$number:Int!){
   repository(owner:$owner,name:$name){
     pullRequest(number:$number){
-      state isDraft mergeable mergeStateStatus reviewDecision headRefOid baseRefName
+      state isDraft mergeable mergeStateStatus reviewDecision headRefOid baseRefName baseRefOid
       author{ login }
       commits(last:1){ nodes{ commit{ oid committedDate
         statusCheckRollup{ contexts(first:100){
@@ -497,6 +499,7 @@ async function readGraphql({ owner, name }, prNumber, runGh) {
       headCommittedAt: headCommit?.committedDate ?? null,
       author: pr.author?.login ?? null,
       baseRefName: pr.baseRefName ?? null,
+      baseRefOid: pr.baseRefOid,
     },
     requiredNames: new Set((contexts?.nodes ?? [])
       .filter((ctx) => ctx?.isRequired === true)
@@ -570,6 +573,7 @@ async function readRest({ owner, name }, prNumber, runGh) {
       headCommittedAt: commit?.committer?.date ?? null,
       author: pr.user?.login ?? null,
       baseRefName: pr.base?.ref ?? null,
+      baseRefOid: pr.base?.sha,
     },
     requiredNames: await requiredChecks(repo, pr.base?.ref, runGh),
     truncated: [reviews, comments, reactions].some((list) => list.length >= 100),
@@ -765,17 +769,22 @@ async function main(argv) {
     held: args.heldFile ? readHeld(args.heldFile) : [],
     forVerification: args.forVerification,
   };
+  const [soleReviewer] = args.reviewers;
+  const explicitBot = args.reviewers.length === 1 && isBot(soleReviewer) ? soleReviewer : undefined;
   const loadSnapshot = async () => {
     const snapshot = await fetchSnapshot(repo, args.pr, gh, options);
     snapshot.pr.expectedHead = args.expectedHead;
+    const workflows = readyOnlyReviewers({
+      base: snapshot.pr.baseRefName, baseSha: snapshot.pr.baseRefOid, head: snapshot.pr.headRefOid,
+      codexActionReviewer: args.codexActionReviewer ?? explicitBot,
+    });
+    options.readyOnlyReviewers = [...args.readyOnlyReviewers, ...workflows.map((bot) => bot.login)];
+    options.transitionReviewers = workflows.filter((bot) => bot.trigger === "ready_for_review").map((bot) => bot.login);
     return snapshot;
   };
   const exitCode = (state) => (state === "ready" ? 0 : state === "blocked" ? 2 : 1);
 
   try {
-    const workflows = readyOnlyReviewers();
-    options.readyOnlyReviewers = [...args.readyOnlyReviewers, ...workflows.map((bot) => bot.login)];
-    options.transitionReviewers = workflows.filter((bot) => bot.trigger === "ready_for_review").map((bot) => bot.login);
     if (!args.watch) {
       const result = evaluateGate(await loadSnapshot(), options);
       printResult(result, args.pr, args.json);

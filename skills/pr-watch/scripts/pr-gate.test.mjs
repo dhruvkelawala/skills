@@ -880,6 +880,60 @@ jobs:
   }
 });
 
+test("the gate applies workflow excludes to the PR base and changed files", (t) => {
+  for (const [baseRefName, changed, expected] of [
+    ["release/one", ["src/a.js"], 0],
+    ["main", ["docs/a.md"], 0],
+    ["main", ["docs/a.md", "src/a.js"], 1],
+  ]) {
+    const pullRequest = { ...baseSnapshot().pr, mergeable: "MERGEABLE", baseRefName, baseRefOid: OTHER };
+    const { gate, dir } = stubGh(t, restPr({
+      graphql: { data: { repository: { pullRequest } } },
+      [`repos/o/r/branches/${baseRefName}`]: {},
+      [`repos/o/r/rules/branches/${baseRefName}`]: [],
+    }));
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    writeFileSync(join(dir, ".github/workflows/review.yml"), `on:
+  pull_request:
+    branches-ignore: ['release/**']
+    paths-ignore: ['docs/**']
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    steps:
+      - uses: anthropics/claude-code-action@v1
+`);
+    writeFileSync(join(dir, "git"), `#!/usr/bin/env node
+if (!process.argv.includes("${OTHER}...${HEAD}")) process.exit(1);
+process.stdout.write(${JSON.stringify(changed.join("\0") + "\0")});
+`, { mode: 0o755 });
+    const { status, result, stderr } = gate("--expected-head", HEAD, "--for-verification");
+    assert.equal(status, expected, stderr);
+    assert.deepEqual(result.reasons, expected ? ["Reviewer claude[bot] has not reviewed the current HEAD"] : []);
+  }
+});
+
+test("Codex Action never adds a second requirement for the hosted connector", (t) => {
+  const pullRequest = {
+    ...baseSnapshot().pr, mergeable: "MERGEABLE", baseRefName: "main",
+    reviews: { nodes: [{ author: { login: "actual", __typename: "Bot" }, state: "COMMENTED", commit: { oid: HEAD } }] },
+  };
+  const { gate, dir } = stubGh(t, restPr({ graphql: { data: { repository: { pullRequest } } } }));
+  mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+  writeFileSync(join(dir, ".github/workflows/codex-review.yml"), `on: pull_request
+jobs:
+  codex-review:
+    if: github.event.pull_request.draft == false
+    steps:
+      - uses: openai/codex-action@v1
+`);
+  for (const flag of ["--codex-action-reviewer", "--reviewer"]) {
+    const { status, result, stderr } = gate("--expected-head", HEAD, "--for-verification", flag, "actual[bot]");
+    assert.equal(status, 0, stderr);
+    assert.equal(result.state, "ready");
+  }
+});
+
 test("CLI verification on a draft holds for unreported or unreadable required CI", (t) => {
   const pr = restPr()["repos/o/r/pulls/7"];
   const cases = [

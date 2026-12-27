@@ -23,6 +23,12 @@ function requiredReview(t, github, workflow, ...args) {
     }
   }
   mkdirSync(join(dir, "bin"));
+  if (github.changed) {
+    writeFileSync(join(dir, "bin", "git"), `#!/usr/bin/env node
+if (!process.argv.includes("base123...HEAD")) process.exit(1);
+process.stdout.write(${JSON.stringify(github.changed.join("\0") + "\0")});
+`, { mode: 0o755 });
+  }
   writeFileSync(join(dir, "bin", "gh"), `#!/usr/bin/env node
 const github = ${JSON.stringify(github)};
 const args = process.argv.slice(2);
@@ -178,4 +184,49 @@ jobs:
   assert.equal(conflict.status, 2);
   assert.equal(conflict.stdout, "");
   assert.match(conflict.stderr, /other\.yml needs ready_for_review.*review\.yml needs opened/);
+});
+
+test("workflow filters use the layer's actual base and paths while approval policy uses main", (t) => {
+  const workflow = `on:
+  pull_request:
+    branches: [main, 'feature/**', '!feature/private/**']
+    paths:
+      - 'src/**'
+      - '!src/docs/**'
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    steps:
+      - uses: anthropics/claude-code-action@v1
+`;
+  for (const [base, changed, draft] of [
+    ["release", ["src/a.js"], "yes"],
+    ["feature/private/one", ["src/a.js"], "yes"],
+    ["feature/one", ["docs/a.md", "src/docs/a.md"], "yes"],
+    ["feature/one", ["docs/a.md", "src/a.js"], "no"],
+    ["main", ["src/.config/settings.json"], "no"],
+  ]) {
+    const run = requiredReview(t, { ref: ref({ requiredApprovingReviewCount: 1 }), changed }, workflow,
+      "--pr-base", base, "--base-sha", "base123");
+    assert.equal(run.status, 0, run.stderr);
+    assert.ok(run.stdout.includes(`draft: ${draft}\n`), run.stdout);
+  }
+});
+
+test("a Codex Action uses the configured posting account even in a job named codex-review", (t) => {
+  const workflow = `on: pull_request
+jobs:
+  codex-review:
+    if: github.event.pull_request.draft == false
+    steps:
+      - uses: openai/codex-action@v1
+`;
+  const github = { ref: ref({ requiredApprovingReviewCount: 1 }) };
+  const run = requiredReview(t, github, workflow, "--codex-action-reviewer", "actual[bot]");
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /draft: no\nreason: actual\[bot\]/);
+  assert.doesNotMatch(run.stdout, /chatgpt-codex-connector/);
+  const missing = requiredReview(t, github, workflow);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /--codex-action-reviewer/);
 });

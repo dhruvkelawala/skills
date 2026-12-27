@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Decide whether to open a draft from the PR checkout, keeping the approval count separate.
 //
-//   required-review.mjs <owner/repo> <branch> [--ready-only-reviewer <login>]...
+//   required-review.mjs <owner/repo> <branch> [--pr-base <branch>] [--base-sha <sha>] [--ready-only-reviewer <login>]... [--codex-action-reviewer <login>]
 //
 // Prints the approval rule, initial draft state, any after-create action and reasons. A failed read exits
 // 2, so it never reads as "no review". It reads the branch's classic protection and rulesets through
@@ -63,14 +63,22 @@ function main(argv) {
   try {
     const { positionals, values } = parseArgs({
       args: argv, allowPositionals: true,
-      options: { "ready-only-reviewer": { type: "string", multiple: true, default: [] } },
+      options: {
+        "ready-only-reviewer": { type: "string", multiple: true, default: [] },
+        "codex-action-reviewer": { type: "string" },
+        "pr-base": { type: "string" },
+        "base-sha": { type: "string" },
+      },
     });
     const [repo, branch] = positionals;
     if (positionals.length !== 2 || !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
-      throw new Error("usage: required-review.mjs <owner/repo> <branch> [--ready-only-reviewer <login>]...");
+      throw new Error("usage: required-review.mjs <owner/repo> <branch> [--pr-base <branch>] [--base-sha <sha>] [--ready-only-reviewer <login>]... [--codex-action-reviewer <login>]");
     }
     const count = approvals(repo, branch);
-    const reviewers = readyOnlyReviewers();
+    const reviewers = readyOnlyReviewers({
+      base: values["pr-base"] ?? branch, baseSha: values["base-sha"],
+      codexActionReviewer: values["codex-action-reviewer"],
+    });
     const transition = reviewers.find((bot) => bot.trigger === "ready_for_review");
     const openOnly = reviewers.find((bot) => bot.trigger === "opened");
     if (transition && openOnly) {
