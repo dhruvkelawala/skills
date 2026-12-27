@@ -121,26 +121,26 @@ Repairs made after the last pass appear in the PR as not re-reviewed until stage
 
 ## 5. Publish
 
-Follow [publish](references/publish.md), which has each step's exact commands.
+Follow [publish](references/publish.md).
 
-1. Write the PR body from [the template](references/pr-body.md) and check it with `scripts/pr-body.mjs` until it passes.
-2. Run `scripts/required-review.mjs`. `review required` records `draft: yes`, and the PR opens as a draft; otherwise `draft: no`.
+1. Resolve pr-watch reviewers and run `scripts/required-review.mjs`. Record its draft decision and reasons. If a hosted reviewer skips drafts, open ready (`draft: no`) even when approvals are required. Otherwise open a draft only when approvals are required.
+2. Include any exception in [the body](references/pr-body.md). Check it with `scripts/pr-body.mjs` until it passes.
 3. Publish through `/apr --no-watch --base <base_sha> --run-record <record path> --body-file <file>`, adding `stack <predecessor PR URL>` for a layer. Pass `--skip-review` for an intentional stage-3 skip, or when the tree changed after the opinion or it fixed findings; the body then says skipped, never clean.
 4. Check the PR's base, changed-file count and draft state against the record. Any mismatch stops the run as `blocked` with both values.
 5. Call `link_pull_request`, then start the guide with `write_pull_request_guides`.
 6. Record the PR URL, head, tree and `published`, and append the [decisions block](references/run-record.md#decisions). A ticket of a spec wakes the spec thread.
 7. Reset this thread's context: watch the PR, run `scripts/reset.mjs before`, and queue the fresh-context self-send as the turn's last call. A thread on a GPT model skips the reset and records why.
 
-**Complete when:** an open PR exists at the current head on the contracted base, a draft when the record says `draft: yes` and otherwise ready for review, and is linked to this thread, its file count matches, and its body has a `**Door:**` line and a link or quoted exemption for each criterion. The record holds the decisions block. On a thread not on a GPT model, it also holds the `reset:` snapshot, the PR is watched, and the self-send is queued; otherwise the record says why the reset was skipped.
+**Complete when:** the open, linked PR matches the recorded base, head, file count and draft state. Its body has a `**Door:**` line and a capture link or a quoted exemption per criterion. The record holds the decisions and either the watched PR's reset snapshot with self-send queued or the GPT skip reason.
 
 ## 6. Watch
 
 This thread watches its own PR, and T3 wakes it when the PR changes. Follow [watch](references/watch.md).
 
-1. Load and follow `/pr-watch <PR URL> --max-repairs <budget left> --run-record <record path>`. Rate findings as stage 3 does. Publish each repair through `/apr --no-watch --skip-review` with the body refreshed for the new head, the repair listed as not re-reviewed, and the body checked. While the record says `draft: yes`, the gate's draft reasons wait on the user's review.
+1. Load and follow `/pr-watch <PR URL> --max-repairs <budget left> --run-record <record path>`. Rate findings as stage 3 does. Publish each repair through `/apr --no-watch --skip-review` with the body refreshed for the new head, the repair listed as not re-reviewed, and the body checked. Require every stage 5 bot to cover the pushed head, even when the PR opened ready.
 2. Record each fix with `repairs.mjs add --problem <key>` before publishing, with `--priority` for a review or bot finding and `--asked` for a human's clear request.
 3. For a layer, check the predecessor. When it moved or merged, follow [resume](references/resume.md).
-4. Record the stage: `ready` when the gate exits `0` at the current head; `awaiting-human: review of the draft` only when the `--for-verification` gate reads `ready`; `watching` while a check or reviewer is pending, then end the turn; `awaiting-human` for held replies; `blocked: three strikes: <key>` or the budget stop as the [repair budget](references/pr-thread.md#repair-budget) says; otherwise `blocked` with the reason, and ask the user.
+4. Record `ready` on gate exit `0`. If only draft status or human approval remains, require `--for-verification` to return `ready` before `awaiting-human` for the user's review. Record `watching` for pending checks or reviewers and end the turn. Follow [watch](references/watch.md) for held replies and stops.
 
 **Complete when:** the record shows `ready`, `watching`, `awaiting-human` or `blocked` with its reasons, and T3 watches the PR only while the record shows `watching`, or `published` between the stage 5 reset and the fresh context's first stage 6 pass.
 
@@ -157,12 +157,12 @@ Run this stage once stage 6 records anything but `watching`. Follow [hand off](r
 
 ## 8. The user's review
 
-After the recap, the user reviews the PR in this thread, with the recap as its intro and the guide as its tour. No review or comment goes on GitHub, because the PR is their own. Follow [the user's review](references/user-review.md).
+Whether draft or ready, the user reviews the PR in this thread, with the recap as its intro and the guide as its tour. No review or comment goes on GitHub, because the PR is their own. Follow [the user's review](references/user-review.md).
 
 1. Answer questions in chat, and "why X?" from the record, quoting the line used. Make each requested fix one commit with its focused tests, recorded with `repairs.mjs add --asked`.
 2. Run `/verify`, push through `/apr --no-watch --skip-review` with a refreshed, checked body, and start the guide for the new head.
 3. Run stages 6 and 7 again. The new recap covers only what changed.
-4. Only the user's "done" marks a draft ready, with `gh pr ready <n>`.
+4. Only on the user's "done", and only for a draft, run `gh pr ready <n>`.
 
 **Complete when:** each of the user's comments is fixed or answered, and a draft turned ready only on their "done".
 

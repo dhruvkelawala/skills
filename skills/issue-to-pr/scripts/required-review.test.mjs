@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,9 +13,13 @@ const SCRIPT = fileURLToPath(new URL("./required-review.mjs", import.meta.url));
 // 2026-10-23, or "spent" once the account's GraphQL quota is. `pulls` is the reviewDecision of each
 // of the newest PRs into main, or a failure message for that read. `rulesets` and `protected` are what
 // REST shows; `rulesets: "forbidden"` is a plan without rulesets. `broken` fails every call.
-function requiredReview(t, github) {
+function requiredReview(t, github, workflow, ...args) {
   const dir = mkdtempSync(join(tmpdir(), "issue-to-pr-required-review-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  if (workflow) {
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    writeFileSync(join(dir, ".github/workflows/review.yml"), workflow);
+  }
   mkdirSync(join(dir, "bin"));
   writeFileSync(join(dir, "bin", "gh"), `#!/usr/bin/env node
 const github = ${JSON.stringify(github)};
@@ -41,7 +45,8 @@ if (endpoint === "repos/o/r/rules/branches/main") {
 if (endpoint === "repos/o/r/branches/main") answer({ name: "main", protected: Boolean(github.protected) });
 fail("gh: Not Found (HTTP 404)");
 `, { mode: 0o755 });
-  return spawnSync(process.execPath, [SCRIPT, "o/r", "main"], {
+  return spawnSync(process.execPath, [SCRIPT, "o/r", "main", ...args], {
+    cwd: dir,
     encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` },
   });
 }
@@ -64,7 +69,7 @@ test("says how many approvals a branch's protection or rulesets ask for, through
   ]) {
     const run = requiredReview(t, github);
     assert.equal(run.status, 0, `${name}: ${run.stderr}`);
-    assert.equal(run.stdout.trim(), says, name);
+    assert.equal(run.stdout.trim(), `${says}\ndraft: ${says.startsWith("no") ? "no" : "yes"}`, name);
   }
 });
 
@@ -79,4 +84,33 @@ test("a failed read of the branch rules or of its newest PRs exits 2 rather than
     assert.equal(run.stdout, "", name);
     assert.match(run.stderr, says, name);
   }
+});
+
+test("a required approval yields a draft unless a hosted reviewer skips drafts", (t) => {
+  const github = { ref: ref({ requiredApprovingReviewCount: 1 }) };
+  const workflow = readFileSync(new URL("../../pr-watch/scripts/fixtures/claude-code-review.yml", import.meta.url), "utf8");
+  const ready = requiredReview(t, github, workflow);
+  assert.equal(ready.status, 0, ready.stderr);
+  assert.match(ready.stdout, /^review required: 1 approval\ndraft: no\n.*claude\[bot\].*\.github\/workflows\/review\.yml/);
+  const draft = requiredReview(t, github, workflow.replace("    if:", "    # if:"));
+  assert.equal(draft.stdout, "review required: 1 approval\ndraft: yes\n");
+  const configured = requiredReview(t, github, null, "--ready-only-reviewer", "custom[bot]");
+  assert.match(configured.stdout, /draft: no\n.*custom\[bot\]/);
+});
+
+test("only the review job's draft policy affects publication", (t) => {
+  const github = { ref: ref({ requiredApprovingReviewCount: 1 }) };
+  const workflow = `on: pull_request
+jobs:
+  ci:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - run: make test
+  codex-review:
+    uses: org/repo/.github/workflows/review.yml@main
+`;
+  assert.equal(requiredReview(t, github, workflow).stdout, "review required: 1 approval\ndraft: yes\n");
+  const readyOnly = workflow.replace("on: pull_request", "on:\n  pull_request:\n    types: [ready_for_review]");
+  assert.match(requiredReview(t, github, readyOnly).stdout, /draft: no\n.*chatgpt-codex-connector\[bot\]/);
 });

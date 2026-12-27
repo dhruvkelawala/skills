@@ -26,7 +26,9 @@ Resolve reviewers, the request comment and the checks to ignore from the first s
    ```
 
 3. Reviewers only: the logins that reviewed recent merged PRs, from `gh pr list --state merged --limit 5` and `gh pr view <n> --json reviews,comments` (REST: `gh api "repos/{owner}/{repo}/pulls?state=closed&per_page=20"` keeping PRs with a `merged_at`, then `gh api repos/{owner}/{repo}/pulls/<n>/reviews` and `gh api repos/{owner}/{repo}/issues/<n>/comments`).
-4. Nothing. The gate then needs passing checks where the repository has CI, no open threads, and no unanswered written review.
+4. Otherwise, start with an empty reviewer list.
+
+Always add bots from ready-only PR review workflows in `.github/workflows/`, even with explicit reviewers. Both the gate and issue-to-pr's draft decision scan for Claude and Codex review jobs that exclude drafts by condition or run only on `ready_for_review`. Check resolved bots and other review workflows for draft support. Pass each additional confirmed exception as `--ready-only-reviewer <login>` to both commands. Retain the run record's exceptions on every gate run.
 
 A reviewer is any account that reviews PRs in this repository: a bot such as Codex, CodeRabbit, Copilot or Claude, or a human the user names. The request comment is the exact text that asks a bot to review, such as `@codex review`. Post it for a bot reviewer only, at most once per HEAD, when the gate says that bot has not covered the current HEAD.
 
@@ -82,7 +84,7 @@ Then go back to step 1 of the watch loop.
 ## What the gate counts
 
 - **Verification readiness.** `--for-verification` permits `DRAFT` and `BLOCKED` with `REVIEW_REQUIRED`, so verification can precede human approval. It keeps the head pin, conflicts, an explicit behind-base state, checks, configured reviewers, findings, held replies and incomplete-data checks. It also reads required check names so an unreported required check holds verification. GitHub can hide behind-base information under `DRAFT` or `BLOCKED`; this mode cannot prove branch freshness from that state alone. Use it before launching a verifier, including when a draft hides pending reviewer reasons in the normal gate. It does not change merge readiness. [Ship's verification preparation](../ship/references/verification.md) owns launch, reuse and restart policy.
-- **Configured reviewers.** Both modes read a Codex summary's `codex-review-state:v1` marker before considering comment dates. Its review entries for the current HEAD must be completed with `has_unresolved_findings: false`; a running or stale summary holds the gate, unresolved findings block it, and an unreadable result holds it. A completed summary counts even when its comment predates the HEAD. Comments without the marker keep the date check: they must be newer than both the HEAD commit and the newest request comment.
+- **Configured reviewers.** Both modes read a Codex summary's `codex-review-state:v1` marker before considering comment dates. Its review entries for the current HEAD must be completed with `has_unresolved_findings: false`; a running or stale summary holds the gate, unresolved findings block it, and an unreadable result holds it. A completed summary counts even when its comment predates the HEAD. A ready-only bot needs a review tied to the exact HEAD or a completed Codex marker for it. A plain comment or reaction cannot establish that. For other reviewers, comments without the marker keep the date check: they must be newer than both the HEAD commit and the newest request comment.
 - **Checks.** When the base branch has required checks, only those block or hold the gate. Other checks appear in `notes` and never block. With no required checks, every check counts, so pass `--ignore-check <name>` for each optional check that should not hold the PR, such as a slow visual recap. A HEAD with no checks yet waits for them while the repository shows any sign of CI: an active workflow, a check the base branch requires, or results on the base branch's head or the last merged PR's head. With none of those, the repository has no CI, and the gate notes that there are no checks to wait on. Check suites are no sign, because apps register empty ones on every commit.
 - **Merge state.** GitHub's UNSTABLE merge state does not block on its own. Conflicts, a closed PR, and a HEAD mismatch still block. Drafts block the default merge gate.
 - **Threads.** `threads` lists unresolved review threads with path, line, author, body and `bot`. `bot` is true when a bot opened the thread and no person has spoken in it since. Replies from the PR author keep it a bot's thread. An outdated thread drops out, unless it is a person's and the PR author has not answered it yet.
@@ -96,11 +98,11 @@ Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or 
 ## Watch loop
 
 1. Pin the HEAD. `git rev-parse HEAD` must equal the PR's `headRefOid`. If they differ, push or stop, so that you only watch a HEAD you verified.
-2. Run the gate once, from this skill's directory:
+2. Run the gate once from the PR checkout root with `SKILL_DIR` pointing to this skill:
 
    ```bash
    node "$SKILL_DIR/scripts/pr-gate.mjs" --repo "$OWNER/$REPO" --pr "$PR_NUMBER" \
-     --expected-head "$HEAD_SHA" [--reviewer <login>]... [--request-comment "<text>"] \
+     --expected-head "$HEAD_SHA" [--reviewer <login>]... [--ready-only-reviewer <login>]... [--request-comment "<text>"] \
      [--ignore-check "<name>"]... --held-file "$HELD" --json
    ```
 

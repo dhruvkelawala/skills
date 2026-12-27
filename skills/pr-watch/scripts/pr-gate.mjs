@@ -36,6 +36,7 @@
 // Options:
 //   forVerification: allow draft and approval-only merge states; all other readiness checks remain
 //   reviewers:      logins (with or without "[bot]") that must review the exact HEAD
+//   readyOnlyReviewers: hosted bots that require commit-bound evidence, also added from the checkout
 //   requestComment: text the orchestrator posts to ask a reviewer for a pass;
 //                   reviewer evidence older than the newest such comment is stale
 //   allowNoChecks:  treat a HEAD with zero check/status contexts as clean, even where CI exists
@@ -58,6 +59,7 @@ import process from "node:process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
+import { readyOnlyReviewers } from "./ready-only-reviewers.mjs";
 import { coversReview, coversThread, readHeld } from "./held.mjs";
 
 const execFileP = promisify(execFile);
@@ -165,8 +167,10 @@ export function evaluateGate(snapshot, options = {}) {
     }
   }
 
-  for (const reviewer of options.reviewers ?? []) {
-    const verdict = reviewerVerdict(snapshot, head, reviewer, options.requestComment);
+  const readyOnly = [...new Set(options.readyOnlyReviewers)];
+  const reviewers = (options.reviewers ?? []).filter((login) => !readyOnly.some((bot) => sameLogin(bot, login)));
+  for (const reviewer of [...reviewers, ...readyOnly]) {
+    const verdict = reviewerVerdict(snapshot, head, reviewer, options.requestComment, readyOnly.includes(reviewer));
     if (verdict.blocked) blocked.push(verdict.blocked);
     if (verdict.pending) pending.push(verdict.pending);
   }
@@ -199,7 +203,7 @@ function unansweredReviews(snapshot) {
   });
 }
 
-function reviewerVerdict(snapshot, head, reviewer, requestComment) {
+function reviewerVerdict(snapshot, head, reviewer, requestComment, requireCommit) {
   const isReviewer = (login) => sameLogin(login, reviewer);
   const label = `Reviewer ${reviewer}`;
   const pr = snapshot?.pr ?? {};
@@ -231,6 +235,11 @@ function reviewerVerdict(snapshot, head, reviewer, requestComment) {
       if (reviews.some((r) => r.has_unresolved_findings !== false)) return { pending: `${label} review result is unknown` };
       return {};
     }
+  }
+  // A workflow can comment or react when it starts, before it reviews anything.
+  if (requireCommit) {
+    if (headReviews.some((r) => isBot(r.author, r.authorType) && ["APPROVED", "COMMENTED"].includes(r.state))) return {};
+    return { pending: `${label} has not reviewed the current HEAD` };
   }
   if (headReviews.length > 0) return {};
 
@@ -306,6 +315,7 @@ function usage() {
     "  --pr N                   Pull request number (required)",
     "  --expected-head SHA      Exact 40-char HEAD the PR must be at (required)",
     "  --reviewer LOGIN         A review agent that must cover the exact HEAD (repeatable)",
+    "  --ready-only-reviewer LOGIN   Bot that skips drafts and must review the exact HEAD (repeatable)",
     "  --request-comment TEXT   Comment text used to request a review; older reviewer evidence is stale",
     "  --allow-no-checks        A HEAD with no CI contexts counts as clean",
     "  --ignore-check NAME      Leave a named check out of the gate (repeatable, case-insensitive)",
@@ -323,7 +333,7 @@ function usage() {
 
 export function parseArgs(argv) {
   const args = {
-    repo: null, pr: null, expectedHead: null, reviewers: [], requestComment: null,
+    repo: null, pr: null, expectedHead: null, reviewers: [], readyOnlyReviewers: [], requestComment: null,
     allowNoChecks: false, ignoreChecks: [], forVerification: false, json: false, watch: false, help: false,
   };
   let i = 0;
@@ -348,6 +358,7 @@ export function parseArgs(argv) {
         if (!SHA_RE.test(args.expectedHead)) throw new Error("--expected-head requires a 40-character Git SHA");
         break;
       case "--reviewer": args.reviewers.push(value(arg)); break;
+      case "--ready-only-reviewer": args.readyOnlyReviewers.push(value(arg)); break;
       case "--request-comment": args.requestComment = value(arg); break;
       case "--allow-no-checks": args.allowNoChecks = true; break;
       case "--ignore-check": args.ignoreChecks.push(value(arg)); break;
@@ -759,6 +770,7 @@ async function main(argv) {
   const exitCode = (state) => (state === "ready" ? 0 : state === "blocked" ? 2 : 1);
 
   try {
+    options.readyOnlyReviewers = [...args.readyOnlyReviewers, ...readyOnlyReviewers().map(({ login }) => login)];
     if (!args.watch) {
       const result = evaluateGate(await loadSnapshot(), options);
       printResult(result, args.pr, args.json);
