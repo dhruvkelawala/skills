@@ -37,6 +37,7 @@
 //   forVerification: allow draft and approval-only merge states; all other readiness checks remain
 //   reviewers:      logins (with or without "[bot]") that must review the exact HEAD
 //   readyOnlyReviewers: hosted bots that require commit-bound evidence, also added from the checkout
+//   transitionReviewers: bots that need a draft-to-ready event before they can review
 //   requestComment: text the orchestrator posts to ask a reviewer for a pass;
 //                   reviewer evidence older than the newest such comment is stale
 //   allowNoChecks:  treat a HEAD with zero check/status contexts as clean, even where CI exists
@@ -172,7 +173,9 @@ export function evaluateGate(snapshot, options = {}) {
   for (const reviewer of [...reviewers, ...readyOnly]) {
     const verdict = reviewerVerdict(snapshot, head, reviewer, options.requestComment, readyOnly.includes(reviewer));
     if (verdict.blocked) blocked.push(verdict.blocked);
-    if (verdict.pending) pending.push(verdict.pending);
+    else if (pr.isDraft && options.transitionReviewers?.includes(reviewer)) {
+      pending.push(`Reviewer ${reviewer} needs the ready_for_review transition`);
+    } else if (verdict.pending) pending.push(verdict.pending);
   }
 
   const withNotes = (result) => (notes.length > 0 ? { ...result, notes } : result);
@@ -770,7 +773,9 @@ async function main(argv) {
   const exitCode = (state) => (state === "ready" ? 0 : state === "blocked" ? 2 : 1);
 
   try {
-    options.readyOnlyReviewers = [...args.readyOnlyReviewers, ...readyOnlyReviewers().map(({ login }) => login)];
+    const workflows = readyOnlyReviewers();
+    options.readyOnlyReviewers = [...args.readyOnlyReviewers, ...workflows.map((bot) => bot.login)];
+    options.transitionReviewers = workflows.filter((bot) => bot.trigger === "ready_for_review").map((bot) => bot.login);
     if (!args.watch) {
       const result = evaluateGate(await loadSnapshot(), options);
       printResult(result, args.pr, args.json);

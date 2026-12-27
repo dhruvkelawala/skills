@@ -5,7 +5,7 @@ The body has two tiers. The top fills the `pr` skill's template and stays under 
 ````md
 <The problem as the user saw it, in one or two sentences, then what changed for them. Closes #<issue>.>
 
-<If a bot skips drafts, add a sentence here naming the bot and workflow or configuration from stage 5. Say why the PR opened ready, that teammates may be asked early and that the user still reviews in the thread.>
+<If a bot skips drafts, add a sentence here naming the bot and workflow or configuration from stage 5. Explain why the PR opened ready or immediately transitioned from draft, that teammates may be asked early and that the user still reviews in the thread.>
 
 <A diagram from the `pr` skill's menu, only when no capture shows the change, such as a logic, tooling or data-flow change.>
 

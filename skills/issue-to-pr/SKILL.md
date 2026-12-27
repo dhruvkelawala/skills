@@ -123,7 +123,7 @@ Repairs made after the last pass appear in the PR as not re-reviewed until stage
 
 Follow [publish](references/publish.md).
 
-1. Resolve pr-watch reviewers and run `scripts/required-review.mjs`. Record its draft decision and reasons. If a hosted reviewer skips drafts, open ready (`draft: no`) even when approvals are required. Otherwise open a draft only when approvals are required.
+1. Resolve pr-watch reviewers and run `scripts/required-review.mjs`. Record the draft decision, any `after-create` action and reasons. Required approvals normally mean a draft. For bots that skip drafts, open ready unless the workflow needs the draft-to-ready event. In that case create a draft and immediately mark it ready as [publish](references/publish.md) describes.
 2. Include any exception in [the body](references/pr-body.md). Check it with `scripts/pr-body.mjs` until it passes.
 3. Publish through `/apr --no-watch --base <base_sha> --run-record <record path> --body-file <file>`, adding `stack <predecessor PR URL>` for a layer. Pass `--skip-review` for an intentional stage-3 skip, or when the tree changed after the opinion or it fixed findings; the body then says skipped, never clean.
 4. Check the PR's base, changed-file count and draft state against the record. Any mismatch stops the run as `blocked` with both values.
@@ -162,9 +162,9 @@ Whether draft or ready, the user reviews the PR in this thread, with the recap a
 1. Answer questions in chat, and "why X?" from the record, quoting the line used. Make each requested fix one commit with its focused tests, recorded with `repairs.mjs add --asked`.
 2. Run `/verify`, push through `/apr --no-watch --skip-review` with a refreshed, checked body, and start the guide for the new head.
 3. Run stages 6 and 7 again. The new recap covers only what changed.
-4. Only on the user's "done", and only for a draft, run `gh pr ready <n>`.
+4. If stage 5 left the PR as a draft for user review, run `gh pr ready <n>` only on the user's "done".
 
-**Complete when:** each of the user's comments is fixed or answered, and a draft turned ready only on their "done".
+**Complete when:** each of the user's comments is fixed or answered, and any draft held for user review turned ready only on their "done".
 
 ## Report
 

@@ -1,38 +1,77 @@
-// Run from the PR checkout root. Recognize common Actions review jobs, keeping
-// each draft condition with its own job so a separate CI job can't opt us in.
+// Run from the PR checkout root. Read the Actions fields used by publication
+// and the gate without loading any action code from the checkout.
 import { readdirSync, readFileSync } from "node:fs";
 
 const WORKFLOWS = ".github/workflows";
 const SKIPS_DRAFTS = /pull_request\.draft\s*(?:==\s*false|!=\s*true)\b|!\s*github\.event\.pull_request\.draft\b/i;
 
-function reviewBot(job, workflowName) {
-  const uses = job.match(/^ +(?:- +)?uses:.*$/gm)?.join("\n") ?? "";
+// Read one indentation level. Keep nested blocks intact so a folded if: owns
+// every continuation line, and a step's if: never becomes the job's condition.
+function fields(block = "") {
+  const result = Object.create(null);
+  const indent = block.match(/^ */)[0].length;
+  let key;
+  for (const line of block.split("\n")) {
+    const field = line.slice(indent).match(/^['"]?([\w-]+)['"]?: *(.*)$/);
+    if (field) {
+      key = field[1];
+      result[key] = field[2];
+    } else if (key) {
+      result[key] += (result[key] ? "\n" : "") + line;
+    }
+  }
+  return result;
+}
+
+function steps(block = "") {
+  const indent = block.match(/^( *)- /)?.[1];
+  if (indent === undefined) return [];
+  return block.split(new RegExp("^(?=" + indent + "- )", "m"))
+    .map((step) => fields(step.replace(/^( *)- /, "$1  ")));
+}
+
+function reviewBot(uses = "", label = "") {
   if (/anthropics\/claude-code-action@/i.test(uses)) return "claude[bot]";
   if (/openai\/codex-action@/i.test(uses)) return "chatgpt-codex-connector[bot]";
+  const name = label.replaceAll("_", "-");
+  if (!/\breview\b/i.test(name)) return;
+  if (/\bclaude\b/i.test(name)) return "claude[bot]";
+  if (/\bcodex\b/i.test(name)) return "chatgpt-codex-connector[bot]";
+}
 
-  const label = [workflowName, job.split(":")[0], job.match(/^ +name:.*$/m)?.[0]].join(" ").replaceAll("_", "-");
-  if (!/\breview\b/i.test(label)) return;
-  if (/\bclaude\b/i.test(label)) return "claude[bot]";
-  if (/\bcodex\b/i.test(label)) return "chatgpt-codex-connector[bot]";
+function publicationTrigger(on) {
+  if (!/\bpull_request(?:_target)?\b/.test(on)) return;
+  const events = fields(on);
+  const pr = events.pull_request ?? events.pull_request_target ?? on;
+  const types = fields(pr).types ?? pr.match(/\btypes:\s*\[([^\]]*)\]/)?.[1];
+  // GitHub emits opened on creation, even when the PR is already ready.
+  const opened = types === undefined || /\bopened\b/.test(types);
+  const ready = /\bready_for_review\b/.test(types);
+  if (opened) return ready ? "either" : "opened";
+  if (ready) return "ready_for_review";
 }
 
 function workflowReviewers(path) {
   const yaml = readFileSync(path, "utf8").replaceAll("\r", "").replace(/#.*$/gm, "").replace(/^[ \t]*\n/gm, "");
-  const triggers = yaml.match(/^['"]?on['"]?:.*(?:\n +.*)*/m)?.[0] ?? "";
-  if (!/\bpull_request(?:_target)?\b/.test(triggers)) return [];
-  // Including ready_for_review alongside opened does not exclude drafts.
-  const onlyReady = /\btypes:\s*\[?\s*-?\s*['"]?ready_for_review\b/.test(triggers)
-    && !/\b(opened|synchronize|reopened)\b/.test(triggers);
-  const jobs = yaml.match(/^jobs: *\n( +)\S.*(?:\n +.*)*/m);
-  if (!jobs) return [];
-  const blocks = jobs[0].split(new RegExp(`^${jobs[1]}(?=[\\w-]+:)`, "m")).slice(1);
-  const name = blocks.length === 1 ? [path, yaml.match(/^name:.*$/m)?.[0]].join(" ") : "";
+  const { on, jobs, name } = fields(yaml);
+  const trigger = publicationTrigger(on);
+  if (!trigger) return [];
+  const entries = Object.entries(fields(jobs));
+  const workflowName = entries.length === 1 ? [path, name].join(" ") : "";
   const reviewers = [];
-  for (const job of blocks) {
-    const conditions = job.match(/^ +(?:- +)?if: *(?:[>|]-? *\n +)?.*$/gm) ?? [];
-    if (!onlyReady && !conditions.some((condition) => SKIPS_DRAFTS.test(condition))) continue;
-    const login = reviewBot(job, name);
-    if (login) reviewers.push({ login, path });
+  for (const [id, block] of entries) {
+    const job = fields(block);
+    const guarded = trigger === "ready_for_review" || SKIPS_DRAFTS.test(job.if);
+    const actions = steps(job.steps)
+      .map((step) => ({ login: reviewBot(step.uses), condition: step.if }))
+      .filter(({ login }) => login);
+    if (!actions.length) {
+      const login = reviewBot(job.uses, [workflowName, id, job.name].join(" "));
+      if (login) actions.push({ login });
+    }
+    for (const { login, condition } of actions) {
+      if (guarded || SKIPS_DRAFTS.test(condition)) reviewers.push({ login, path, trigger });
+    }
   }
   return reviewers;
 }

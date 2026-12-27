@@ -18,7 +18,9 @@ function requiredReview(t, github, workflow, ...args) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   if (workflow) {
     mkdirSync(join(dir, ".github/workflows"), { recursive: true });
-    writeFileSync(join(dir, ".github/workflows/review.yml"), workflow);
+    for (const [i, source] of [workflow].flat().entries()) {
+      writeFileSync(join(dir, ".github/workflows", i ? "other.yml" : "review.yml"), source);
+    }
   }
   mkdirSync(join(dir, "bin"));
   writeFileSync(join(dir, "bin", "gh"), `#!/usr/bin/env node
@@ -111,6 +113,69 @@ jobs:
     uses: org/repo/.github/workflows/review.yml@main
 `;
   assert.equal(requiredReview(t, github, workflow).stdout, "review required: 1 approval\ndraft: yes\n");
-  const readyOnly = workflow.replace("on: pull_request", "on:\n  pull_request:\n    types: [ready_for_review]");
-  assert.match(requiredReview(t, github, readyOnly).stdout, /draft: no\n.*chatgpt-codex-connector\[bot\]/);
+});
+
+test("a workflow without opened needs a draft-to-ready transition even without required approvals", (t) => {
+  for (const types of ["[ready_for_review]", "\n      - synchronize\n      - ready_for_review"]) {
+    const workflow = `on:
+  pull_request:
+    types: ${types}
+jobs:
+  codex-review:
+    uses: org/repo/.github/workflows/review.yml@main
+`;
+    for (const count of [0, 1]) {
+      const run = requiredReview(t, { ref: ref({ requiredApprovingReviewCount: count }) }, workflow);
+      assert.equal(run.status, 0, run.stderr);
+      assert.match(run.stdout, /draft: yes\nafter-create: gh pr ready <n>\n.*chatgpt-codex-connector\[bot\].*ready_for_review.*review\.yml/);
+    }
+  }
+});
+
+test("a folded job condition can exclude drafts on a later line", (t) => {
+  const run = requiredReview(t, { ref: ref({ requiredApprovingReviewCount: 1 }) }, `on: pull_request
+jobs:
+  review:
+    if: >-
+      github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft
+    steps:
+      - uses: anthropics/claude-code-action@v1
+`);
+  assert.match(run.stdout, /draft: no\nreason: claude\[bot\]/);
+});
+
+test("a step guard belongs only to the action in that step", (t) => {
+  const github = { ref: ref({ requiredApprovingReviewCount: 1 }) };
+  const workflow = `on: pull_request
+jobs:
+  review:
+    steps:
+      - name: Review
+        uses: anthropics/claude-code-action@v1
+      - name: Notify about Claude review
+        if: github.event.pull_request.draft == false
+        run: echo done
+`;
+  assert.equal(requiredReview(t, github, workflow).stdout, "review required: 1 approval\ndraft: yes\n");
+  const guarded = workflow.replace("      - name: Review", "      - if: >\n          success() &&\n          !github.event.pull_request.draft");
+  assert.match(requiredReview(t, github, guarded).stdout, /draft: no\nreason: claude\[bot\]/);
+});
+
+test("publication stops when no single creation sequence can trigger both reviewers", (t) => {
+  const opened = readFileSync(new URL("../../pr-watch/scripts/fixtures/claude-code-review.yml", import.meta.url), "utf8");
+  const transition = `on:
+  pull_request:
+    types: [ready_for_review]
+jobs:
+  codex-review:
+    uses: org/repo/.github/workflows/review.yml@main
+`;
+  const github = { ref: ref({ requiredApprovingReviewCount: 1 }) };
+  const both = requiredReview(t, github, [opened, transition]);
+  assert.match(both.stdout, /draft: yes\nafter-create: gh pr ready <n>/);
+  const conflict = requiredReview(t, github, [opened.replace("ready_for_review, ", ""), transition]);
+  assert.equal(conflict.status, 2);
+  assert.equal(conflict.stdout, "");
+  assert.match(conflict.stderr, /other\.yml needs ready_for_review.*review\.yml needs opened/);
 });

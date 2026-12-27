@@ -3,7 +3,7 @@
 //
 //   required-review.mjs <owner/repo> <branch> [--ready-only-reviewer <login>]...
 //
-// Prints the approval rule, draft: yes|no and any ready-only reviewer reasons. A failed read exits
+// Prints the approval rule, initial draft state, any after-create action and reasons. A failed read exits
 // 2, so it never reads as "no review". It reads the branch's classic protection and rulesets through
 // GraphQL, which answers for the caller: an account that can bypass a review rule reads 0 approvals.
 // So when they read 0, it also reads the 10 newest PRs into the branch. GitHub sets a PR's
@@ -71,10 +71,18 @@ function main(argv) {
     }
     const count = approvals(repo, branch);
     const reviewers = readyOnlyReviewers();
+    const transition = reviewers.find((bot) => bot.trigger === "ready_for_review");
+    const openOnly = reviewers.find((bot) => bot.trigger === "opened");
+    if (transition && openOnly) {
+      throw new Error(`${transition.path} needs ready_for_review but ${openOnly.path} needs opened on a ready PR`);
+    }
     for (const login of values["ready-only-reviewer"]) reviewers.push({ login, path: "pr-watch" });
     console.log(count ? `review required: ${count} approval${count === 1 ? "" : "s"}` : "no review required");
-    console.log(`draft: ${count && !reviewers.length ? "yes" : "no"}`);
-    for (const { login, path } of reviewers) console.log(`reason: ${login} skips drafts (${path})`);
+    console.log(`draft: ${transition || (count && !reviewers.length) ? "yes" : "no"}`);
+    if (transition) console.log("after-create: gh pr ready <n>");
+    for (const { login, path, trigger } of reviewers) {
+      console.log(`reason: ${login} ${trigger === "ready_for_review" ? "needs ready_for_review" : "skips drafts"} (${path})`);
+    }
     return 0;
   } catch (error) {
     console.error(`required-review: ${String(error?.stderr || error?.message).trim()}`);

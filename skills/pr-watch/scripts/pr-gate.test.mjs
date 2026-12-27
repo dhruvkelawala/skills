@@ -853,6 +853,33 @@ test("CLI verification requires the ready-only workflow bot on the exact head al
   }
 });
 
+test("CLI verification needs the ready_for_review transition and then a review of this head", (t) => {
+  for (const [isDraft, commit, reason] of [
+    [true, null, "Reviewer claude[bot] needs the ready_for_review transition"],
+    [false, OTHER, "Reviewer claude[bot] has not reviewed the current HEAD"],
+    [false, HEAD, null],
+  ]) {
+    const pullRequest = {
+      ...baseSnapshot().pr, isDraft, mergeable: "MERGEABLE", baseRefName: "main",
+      mergeStateStatus: isDraft ? "DRAFT" : "CLEAN",
+      reviews: { nodes: commit ? [{ author: { login: "claude", __typename: "Bot" }, state: "COMMENTED", commit: { oid: commit } }] : [] },
+    };
+    const { gate, dir } = stubGh(t, restPr({ graphql: { data: { repository: { pullRequest } } } }));
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    writeFileSync(join(dir, ".github/workflows/review.yaml"), `on:
+  pull_request:
+    types: [ready_for_review]
+jobs:
+  review:
+    steps:
+      - uses: anthropics/claude-code-action@v1
+`);
+    const { status, result, stderr } = gate("--expected-head", HEAD, "--for-verification");
+    assert.equal(status, reason ? 1 : 0, stderr);
+    assert.deepEqual(result.reasons, reason ? [reason] : []);
+  }
+});
+
 test("CLI verification on a draft holds for unreported or unreadable required CI", (t) => {
   const pr = restPr()["repos/o/r/pulls/7"];
   const cases = [

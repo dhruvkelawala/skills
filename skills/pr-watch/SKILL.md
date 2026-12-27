@@ -28,7 +28,7 @@ Resolve reviewers, the request comment and the checks to ignore from the first s
 3. Reviewers only: the logins that reviewed recent merged PRs, from `gh pr list --state merged --limit 5` and `gh pr view <n> --json reviews,comments` (REST: `gh api "repos/{owner}/{repo}/pulls?state=closed&per_page=20"` keeping PRs with a `merged_at`, then `gh api repos/{owner}/{repo}/pulls/<n>/reviews` and `gh api repos/{owner}/{repo}/issues/<n>/comments`).
 4. Otherwise, start with an empty reviewer list.
 
-Always add bots from ready-only PR review workflows in `.github/workflows/`, even with explicit reviewers. Both the gate and issue-to-pr's draft decision scan for Claude and Codex review jobs that exclude drafts by condition or run only on `ready_for_review`. Check resolved bots and other review workflows for draft support. Pass each additional confirmed exception as `--ready-only-reviewer <login>` to both commands. Retain the run record's exceptions on every gate run.
+Always add bots from ready-only PR review workflows in `.github/workflows/`, even with explicit reviewers. Both the gate and issue-to-pr's draft decision scan for Claude and Codex review jobs that exclude drafts at the job or reviewer step, or listen for `ready_for_review` without `opened`. The latter need an actual draft-to-ready transition during [publication](../issue-to-pr/references/publish.md). Check resolved bots and other review workflows for draft support. Pass each additional confirmed exception as `--ready-only-reviewer <login>` to both commands. Retain the run record's exceptions on every gate run.
 
 A reviewer is any account that reviews PRs in this repository: a bot such as Codex, CodeRabbit, Copilot or Claude, or a human the user names. The request comment is the exact text that asks a bot to review, such as `@codex review`. Post it for a bot reviewer only, at most once per HEAD, when the gate says that bot has not covered the current HEAD.
 
@@ -109,6 +109,7 @@ Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or 
    Exit `0` is ready, `1` is pending, and `2` is blocked. The JSON is `{ state, reasons, threads, notes }`.
 3. On pending with "has not reviewed the current HEAD":
    - **A bot reviewer that takes a request comment.** Post the request once with `gh pr comment` (REST: `gh api -X POST repos/{owner}/{repo}/issues/<n>/comments -f body="<text>"`) and note the HEAD it was for.
+   - **A workflow that needs a transition.** Check the publication record for `ready_for_review`. If the event never fired or a later push lacks a `synchronize` trigger, use a supported request comment or report the missing trigger to the user. Never toggle an existing PR or wait for an event that cannot fire.
    - **A person.** The PR waits on them. Step 5 re-requests their review after a push that fixes one of their comments.
 4. On blocked, handle each reason:
    - **Failed check.** Read the log with `gh run view --log-failed` and fix the cause locally.
