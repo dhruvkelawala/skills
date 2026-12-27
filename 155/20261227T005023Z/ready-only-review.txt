@@ -1,0 +1,35 @@
+Issue #155. CLI replay with a fixture gh on PATH. No live bot or branch protection was changed.
+Base 6626f15c4a8ac96c440691fe0553b1d5746ef74c
+Head 4a01aa6d7656b01b8070026a11b8d2d84fb66687
+Tree 8c054f38965fe19713a608d799f4b7230a91738e
+
+Copied skills/pr-watch/scripts/fixtures/claude-code-review.yml to .github/workflows/ in a scratch checkout.
+GitHub fixture: 1 approval required, PR open and ready for review, pending approval, CI passing.
+Review commits: missing, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb (stale), then the expected head.
+
+Before
+$ node skills/issue-to-pr/scripts/required-review.mjs o/r main
+review required: 1 approval
+$ node skills/pr-watch/scripts/pr-gate.mjs --repo o/r --pr 7 --expected-head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --for-verification --json
+Review: missing
+{"state":"ready","reasons":[],"threads":[]}
+Review: stale
+{"state":"ready","reasons":[],"threads":[]}
+Review: current
+{"state":"ready","reasons":[],"threads":[]}
+After
+$ node skills/issue-to-pr/scripts/required-review.mjs o/r main
+review required: 1 approval
+draft: no
+reason: claude[bot] skips drafts (.github/workflows/claude-code-review.yml)
+$ node skills/pr-watch/scripts/pr-gate.mjs --repo o/r --pr 7 --expected-head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --for-verification --json
+Review: missing
+{"state":"pending","reasons":["Reviewer claude[bot] has not reviewed the current HEAD"],"threads":[]}
+Review: stale
+{"state":"pending","reasons":["Reviewer claude[bot] has not reviewed the current HEAD"],"threads":[]}
+Review: current
+{"state":"ready","reasons":[],"threads":[]}
+Same branch protection without the workflow
+$ node skills/issue-to-pr/scripts/required-review.mjs o/r main
+review required: 1 approval
+draft: yes
