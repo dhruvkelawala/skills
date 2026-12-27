@@ -460,7 +460,7 @@ function processes() {
         .map(([, pid, ppid, command]) => [Number(pid), { pid: Number(pid), ppid: Number(ppid), command }]),
     );
   // macOS shows another process's environment only for binaries that aren't Apple's, so the cwd catches the rest.
-  const withEnv = rows("-axwwE");
+  const withEnv = rows(process.platform === "linux" ? "axwwe" : "-axwwE");
   const cwds = new Map();
   let pid;
   for (const line of spawnSync("lsof", ["-a", "-d", "cwd", "-u", String(process.getuid()), "-Fpn"], { encoding: "utf8", maxBuffer: 64 << 20 }).stdout.split("\n")) {
