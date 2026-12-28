@@ -62,6 +62,8 @@ JSON
 
 Ten workers take about four minutes, so start the run in the background and wait for it to exit. When N is above `--concurrency`, workers queue, so allow one `--timeout` per batch. Interrupting the run stops every worker and keeps the finished reports.
 
+When the user explicitly asks for more than 20 workers, split the angles into runs of at most 20, such as 20 + 20 + 10 for 50. Start each run after the last one exits, list the other runs' angles in its `context`, and keep every angle distinct across them. If a run comes back `rate-limited`, stop there and tell the user how many reported. Never go past 20 on your own judgement.
+
 Exit 0 means every worker reported, and exit 2 that the input was refused before any started. Exit 1 means at least one did not: `manifest.json` gives each worker's `status`, `error` and `outputPath`. Rerun a failed angle once when the answer needs it. Workers marked `rate-limited` have hit the subscription's limit, so rerun them later or with a lower `--concurrency`.
 
 ## 4. Check and combine
@@ -75,7 +77,7 @@ Done when every claim the answer rests on has a source you opened, or is marked 
 
 ## 5. Answer
 
-Write one answer in your own words, ordered by what matters to the decision rather than by report:
+When the user named a model for the synthesis, route it through [t3-orchestration](../t3-orchestration/SKILL.md) and give it every report, your table from step 4 and the list below. Otherwise write one answer in your own words, ordered by what matters to the decision rather than by report:
 
 - the recommendation and why, with the sources you checked
 - the strongest argument against it, and what would change your mind

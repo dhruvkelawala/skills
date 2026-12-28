@@ -169,6 +169,67 @@ test("Neon, Helium and Gemini route to Antigravity, a model id takes its alias's
   assert.equal(route("sol", undefined, config).delegate_task.target.model, "gpt-6.1-sol");
 });
 
+const GO_MODEL = "opencode-go/deepseek-v4.1-flash";
+const goTarget = (value) => ({ providerInstanceId: "opencode", model: GO_MODEL, options: [{ id: "variant", value }] });
+const DEEPSEEK_NAMES = ["deepseek", "DeepSeek", "deepseeks", "deep seek", "Deep  Seeks", "DeepSeek v4.1 Flash", "deep seek v4.1 flash", "deepseek-v4.1-flash", GO_MODEL];
+
+test("every way of saying DeepSeek routes a delegate, a thread and the capability check to OpenCode Go, at high unless an effort is named", () => {
+  for (const name of DEEPSEEK_NAMES) {
+    for (const [printed, value] of [
+      [route(name, undefined, config), "high"],
+      ...["low", "high", "MAX"].flatMap((effort) => [
+        [route(name, effort, config), effort.toLowerCase()],
+        [route(`${name} ${effort}`, undefined, config), effort.toLowerCase()],
+      ]),
+    ]) {
+      assert.deepEqual(printed, {
+        alias: "deepseek",
+        delegate_task: { target: goTarget(value) },
+        t3_thread_launch: { modelSelection: { instanceId: "opencode", model: GO_MODEL, options: [{ id: "variant", value }] } },
+        verify: { search: GO_MODEL, providerInstanceId: "opencode" },
+      }, `${name} ${value}`);
+    }
+  }
+});
+
+test("a DeepSeek variant or model OpenCode Go was not asked for is refused, never swapped", () => {
+  for (const variant of ["medium", "xhigh", "t3:default", "free", "fast", "zen", "high fast", "v5 pro"]) {
+    assert.throws(() => route(`deepseek ${variant}`, undefined, config), /use low, high or max/, variant);
+  }
+  assert.throws(() => route("deepseek", "xhigh", config), /use low, high or max/);
+  assert.throws(() => route("deepseek", "", config), /use low, high or max/);
+  for (const model of [`${GO_MODEL}-fast`, "opencode/deepseek-v4.1-flash", "opencode/deepseek-v4.1-flash-free", "deepseek-v4.1-flash-fast", "deepseek-chat", "deepseek/deepseek-v4.1-flash"]) {
+    assert.throws(() => route(model, undefined, config), /No route for/, model);
+  }
+});
+
+test("breadth's workers and the DeepSeek alias run the same model", () => {
+  const runner = readFileSync(join(SKILLS, "breadth/scripts/run.mjs"), "utf8");
+  assert.equal(runner.match(/^const MODEL = "(.+)";$/m)?.[1], aliases.deepseek.model);
+});
+
+test("the router's command line takes a name and effort as one argument or several, and exits 1 on a refusal", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const run = (...args) => spawnSync(process.execPath, [join(SKILLS, "t3-orchestration/route.mjs"), ...args], { encoding: "utf8" });
+  const target = (...args) => JSON.parse(run(...args).stdout).delegate_task.target;
+  assert.deepEqual(target("Deep Seeks"), goTarget("high"));
+  assert.deepEqual(target("deep seek max"), goTarget("max"));
+  assert.deepEqual(target("deep", "seek", "low"), goTarget("low"));
+  assert.deepEqual(target(GO_MODEL, "max"), goTarget("max"));
+  // Words after the effort never changed what the other names print.
+  for (const args of [["neon xhigh"], ["neon", "xhigh"], ["neon xhigh please"]]) {
+    assert.deepEqual(target(...args), { providerInstanceId: "antigravity", model: "gemini-4-neon", options: [{ id: "thought_level", value: "xhigh" }] });
+  }
+  assert.deepEqual(target("gpt-6.1-terra", "medium"), { providerInstanceId: "codex-cliproxyapi", model: "gpt-6.1-terra", options: [{ id: "reasoningEffort", value: "medium" }] });
+  for (const [args, message] of [[["deep seek xhigh"], /use low, high or max/], [["deep"], /No route for "deep"/], [["carbon xhigh"], /No route for "carbon"/]]) {
+    const refused = run(...args);
+    assert.equal(refused.status, 1, args[0]);
+    assert.equal(refused.stdout, "", args[0]);
+    assert.match(refused.stderr, message);
+  }
+  assert.equal(run().status, 2);
+});
+
 test("the router prints a target when run through an installed skill symlink", async () => {
   const { mkdtempSync, symlinkSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
