@@ -34,7 +34,7 @@ pr: <URL or none>
 spec_mode: stack | one-pr   (a spec's own record)
 thread: <the spec thread's id>   (a spec's own record)
 spec: <spec URL>   (a ticket a spec thread started)
-draft: yes | no   (from stage 5; yes until the user's "done" in stage 8)
+draft: yes | no   (current state after stage 5, including any immediate ready transition)
 guide: written for <head> | none: <reason>   (once stage 7 checked it)
 land: held at <head>, patch <fingerprint> | --merge | dropped at <head>: <reason>   (only land.mjs writes it)
 reset: <single-line JSON snapshot of stage, repairs, draft, guide and land>   (only reset.mjs writes it, at stage 5)

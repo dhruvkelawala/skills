@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Whether GitHub asks for an approving review before a PR merges into a branch. Where it does, stage 5
-// opens the PR as a draft, so nobody is asked to review it before the user has.
+// Decide whether to open a draft from the PR checkout, keeping the approval count separate.
 //
-//   required-review.mjs <owner/repo> <branch>
+//   required-review.mjs <owner/repo> <branch> [--pr-base <branch>] [--base-sha <sha>] [--ready-only-reviewer <login>]... [--codex-action-reviewer <login>]
 //
-// Prints `review required: <n> approval(s)` or `no review required` and exits 0. A failed read exits
+// Prints the approval rule, initial draft state, any after-create action and reasons. A failed read exits
 // 2, so it never reads as "no review". It reads the branch's classic protection and rulesets through
 // GraphQL, which answers for the caller: an account that can bypass a review rule reads 0 approvals.
 // So when they read 0, it also reads the 10 newest PRs into the branch. GitHub sets a PR's
@@ -16,6 +15,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { readyOnlyReviewers } from "../../pr-watch/scripts/ready-only-reviewers.mjs";
 
 const RULES_QUERY = "query($o:String!,$n:String!,$q:String!){repository(owner:$o,name:$n){ref(qualifiedName:$q){refUpdateRule{requiredApprovingReviewCount} rules(first:100){nodes{type parameters{... on PullRequestParameters{requiredApprovingReviewCount}}}}}}}";
 
@@ -59,14 +60,37 @@ function restRulesets(repo, branch) {
 }
 
 function main(argv) {
-  const [repo, branch] = argv;
-  if (argv.length !== 2 || !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
-    console.error("usage: required-review.mjs <owner/repo> <branch>");
-    return 2;
-  }
   try {
+    const { positionals, values } = parseArgs({
+      args: argv, allowPositionals: true,
+      options: {
+        "ready-only-reviewer": { type: "string", multiple: true, default: [] },
+        "codex-action-reviewer": { type: "string" },
+        "pr-base": { type: "string" },
+        "base-sha": { type: "string" },
+      },
+    });
+    const [repo, branch] = positionals;
+    if (positionals.length !== 2 || !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+      throw new Error("usage: required-review.mjs <owner/repo> <branch> [--pr-base <branch>] [--base-sha <sha>] [--ready-only-reviewer <login>]... [--codex-action-reviewer <login>]");
+    }
     const count = approvals(repo, branch);
+    const reviewers = readyOnlyReviewers({
+      base: values["pr-base"] ?? branch, baseSha: values["base-sha"],
+      codexActionReviewer: values["codex-action-reviewer"],
+    });
+    const transition = reviewers.find((bot) => bot.trigger === "ready_for_review");
+    const openOnly = reviewers.find((bot) => bot.trigger === "opened");
+    if (transition && openOnly) {
+      throw new Error(`${transition.path} needs ready_for_review but ${openOnly.path} needs opened on a ready PR`);
+    }
+    for (const login of values["ready-only-reviewer"]) reviewers.push({ login, path: "pr-watch" });
     console.log(count ? `review required: ${count} approval${count === 1 ? "" : "s"}` : "no review required");
+    console.log(`draft: ${transition || (count && !reviewers.length) ? "yes" : "no"}`);
+    if (transition) console.log("after-create: gh pr ready <n>");
+    for (const { login, path, trigger } of reviewers) {
+      console.log(`reason: ${login} ${trigger === "ready_for_review" ? "needs ready_for_review" : "skips drafts"} (${path})`);
+    }
     return 0;
   } catch (error) {
     console.error(`required-review: ${String(error?.stderr || error?.message).trim()}`);

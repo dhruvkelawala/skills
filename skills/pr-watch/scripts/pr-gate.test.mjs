@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -769,12 +769,12 @@ test("fetchSnapshot flags truncation when REST totals exceed the page", async ()
   assert.equal(snapshot.truncated, true);
 });
 
-// --- GraphQL quota spent ------------------------------------------------------
+// --- CLI ------------------------------------------------------
 
-// A gh on PATH whose GraphQL calls fail the way GitHub answers once the account's quota is spent,
+// A gh on PATH whose missing GraphQL fixture fails the way GitHub answers once the account's quota is spent,
 // and whose REST calls answer from `fixtures`, keyed by endpoint without its query string. A
 // fixture `{ httpError: "<status line>" }` fails that call the way gh reports an HTTP error.
-function rateLimitedGh(t, fixtures) {
+function stubGh(t, fixtures) {
   const dir = mkdtempSync(join(tmpdir(), "pr-gate-gh-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "fixtures.json"), JSON.stringify(fixtures));
@@ -783,12 +783,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const args = process.argv.slice(2);
 fs.appendFileSync(path.join(__dirname, "calls.log"), args.slice(0, 2).join(" ") + "\\n");
-if (args[0] === "api" && args[1] === "graphql") {
+const fixtures = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures.json"), "utf8"));
+if (args[1] === "graphql" && !fixtures.graphql) {
   process.stdout.write('{"errors":[{"type":"RATE_LIMITED","code":"graphql_rate_limit","message":"API rate limit already exceeded for user ID 50968441."}]}');
   process.stderr.write("gh: API rate limit already exceeded for user ID 50968441.\\n");
   process.exit(1);
 }
-const fixtures = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures.json"), "utf8"));
 const endpoint = args[0] === "api" ? args[1].split("?")[0] : "";
 const answer = fixtures[endpoint] ?? { httpError: "Not Found (HTTP 404)" };
 if (answer.httpError) {
@@ -799,13 +799,13 @@ process.stdout.write(JSON.stringify(answer));
 `, { mode: 0o755 });
   const gate = (...args) => {
     const run = spawnSync(process.execPath, [GATE, "--repo", "o/r", "--pr", "7", ...args, "--json"], {
-      encoding: "utf8",
+      cwd: dir, encoding: "utf8",
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
     });
     return { status: run.status, stderr: run.stderr, result: run.stdout ? JSON.parse(run.stdout) : null };
   };
   const calls = () => readFileSync(join(dir, "calls.log"), "utf8").trim().split("\n");
-  return { gate, calls };
+  return { gate, calls, dir };
 }
 
 function restPr(overrides = {}) {
@@ -826,6 +826,114 @@ function restPr(overrides = {}) {
   };
 }
 
+test("CLI verification requires the ready-only workflow bot on the exact head alongside explicit reviewers", (t) => {
+  const waiting = ["Reviewer claude[bot] has not reviewed the current HEAD"];
+  for (const [commit, flags, reasons] of [
+    [null, [], waiting],
+    [OTHER, ["--reviewer", "alice", "--reviewer", "claude"], waiting],
+    [HEAD, ["--reviewer", "alice"], []],
+    [HEAD, ["--ready-only-reviewer", "custom[bot]"], ["Reviewer custom[bot] has not reviewed the current HEAD"]],
+  ]) {
+    const pullRequest = {
+      ...withPr({ mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" }).pr,
+      mergeable: "MERGEABLE", baseRefName: "main",
+      commits: { nodes: [{ commit: { oid: HEAD, committedDate: HEAD_COMMITTED_AT } }] },
+      reviews: { nodes: [
+        { author: { login: "alice" }, state: "APPROVED", commit: { oid: HEAD } },
+        ...(commit ? [{ author: { login: "claude", __typename: "Bot" }, state: "COMMENTED", commit: { oid: commit } }] : []),
+      ] },
+      comments: { nodes: [{ author: { login: "claude" }, body: "Starting review", createdAt: REVIEWED_AT }] },
+    };
+    const { gate, dir } = stubGh(t, restPr({ graphql: { data: { repository: { pullRequest } } } }));
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    copyFileSync(new URL("./fixtures/claude-code-review.yml", import.meta.url), join(dir, ".github/workflows/claude-code-review.yml"));
+    const { status, result, stderr } = gate("--expected-head", HEAD, "--for-verification", ...flags);
+    assert.equal(status, reasons.length ? 1 : 0, stderr);
+    assert.deepEqual(result.reasons, reasons);
+  }
+});
+
+test("CLI verification needs the ready_for_review transition and then a review of this head", (t) => {
+  for (const [isDraft, commit, reason] of [
+    [true, null, "Reviewer claude[bot] needs the ready_for_review transition"],
+    [false, OTHER, "Reviewer claude[bot] has not reviewed the current HEAD"],
+    [false, HEAD, null],
+  ]) {
+    const pullRequest = {
+      ...baseSnapshot().pr, isDraft, mergeable: "MERGEABLE", baseRefName: "main",
+      mergeStateStatus: isDraft ? "DRAFT" : "CLEAN",
+      reviews: { nodes: commit ? [{ author: { login: "claude", __typename: "Bot" }, state: "COMMENTED", commit: { oid: commit } }] : [] },
+    };
+    const { gate, dir } = stubGh(t, restPr({ graphql: { data: { repository: { pullRequest } } } }));
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    writeFileSync(join(dir, ".github/workflows/review.yaml"), `on:
+  pull_request:
+    types: [ready_for_review]
+jobs:
+  review:
+    steps:
+      - uses: anthropics/claude-code-action@v1
+`);
+    const { status, result, stderr } = gate("--expected-head", HEAD, "--for-verification");
+    assert.equal(status, reason ? 1 : 0, stderr);
+    assert.deepEqual(result.reasons, reason ? [reason] : []);
+  }
+});
+
+test("the gate applies workflow excludes to the PR base and changed files", (t) => {
+  for (const [baseRefName, changed, expected] of [
+    ["release/one", ["src/a.js"], 0],
+    ["main", ["docs/a.md"], 0],
+    ["main", ["docs/a.md", "src/a.js"], 1],
+  ]) {
+    const pullRequest = { ...baseSnapshot().pr, mergeable: "MERGEABLE", baseRefName, baseRefOid: OTHER };
+    const { gate, dir } = stubGh(t, restPr({
+      graphql: { data: { repository: { pullRequest } } },
+      [`repos/o/r/branches/${baseRefName}`]: {},
+      [`repos/o/r/rules/branches/${baseRefName}`]: [],
+    }));
+    mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+    writeFileSync(join(dir, ".github/workflows/review.yml"), `on:
+  pull_request:
+    branches-ignore: ['release/**']
+    paths-ignore: ['docs/**']
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    steps:
+      - uses: anthropics/claude-code-action@v1
+`);
+    writeFileSync(join(dir, "git"), `#!/usr/bin/env node
+if (!process.argv.includes("${OTHER}...${HEAD}")) process.exit(1);
+process.stdout.write(${JSON.stringify(changed.join("\0") + "\0")});
+`, { mode: 0o755 });
+    const { status, result, stderr } = gate("--expected-head", HEAD, "--for-verification");
+    assert.equal(status, expected, stderr);
+    assert.deepEqual(result.reasons, expected ? ["Reviewer claude[bot] has not reviewed the current HEAD"] : []);
+  }
+});
+
+test("Codex Action never adds a second requirement for the hosted connector", (t) => {
+  const pullRequest = {
+    ...baseSnapshot().pr, mergeable: "MERGEABLE", baseRefName: "main",
+    reviews: { nodes: [{ author: { login: "actual", __typename: "Bot" }, state: "COMMENTED", commit: { oid: HEAD } }] },
+  };
+  const { gate, dir } = stubGh(t, restPr({ graphql: { data: { repository: { pullRequest } } } }));
+  mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+  writeFileSync(join(dir, ".github/workflows/codex-review.yml"), `on: pull_request
+jobs:
+  codex-review:
+    if: github.event.pull_request.draft == false
+    steps:
+      - uses: openai/codex-action@v1
+`);
+  for (const flag of ["--codex-action-reviewer", "--reviewer"]) {
+    const { status, result, stderr } = gate("--expected-head", HEAD, "--for-verification", flag, "actual[bot]");
+    assert.equal(status, 0, stderr);
+    assert.equal(result.state, "ready");
+  }
+});
+
 test("CLI verification on a draft holds for unreported or unreadable required CI", (t) => {
   const pr = restPr()["repos/o/r/pulls/7"];
   const cases = [
@@ -833,7 +941,7 @@ test("CLI verification on a draft holds for unreported or unreadable required CI
     [{ httpError: "Resource not accessible by integration (HTTP 403)" }, "Required checks are unknown", "success"],
   ];
   for (const [rules, reason, conclusion] of cases) {
-    const { gate } = rateLimitedGh(t, restPr({
+    const { gate } = stubGh(t, restPr({
       "repos/o/r/pulls/7": { ...pr, draft: true, mergeable_state: "draft" },
       [`repos/o/r/commits/${HEAD}/check-runs`]: { total_count: 1, check_runs: [{ name: "optional", status: "completed", conclusion }] },
       "repos/o/r/branches/main": { protection: { required_status_checks: { contexts: ["required-ci"] } } },
@@ -847,7 +955,7 @@ test("CLI verification on a draft holds for unreported or unreadable required CI
 });
 
 test("GraphQL quota spent: the gate reads through REST and holds short of ready, since threads are unknown", (t) => {
-  const { gate, calls } = rateLimitedGh(t, restPr());
+  const { gate, calls } = stubGh(t, restPr());
   const { status, stderr, result } = gate("--expected-head", HEAD);
   assert.equal(status, 1, stderr);
   assert.deepEqual(result, { state: "pending", reasons: ["review threads unknown: GraphQL quota"], threads: [] });
@@ -855,7 +963,7 @@ test("GraphQL quota spent: the gate reads through REST and holds short of ready,
 });
 
 test("GraphQL quota spent: REST still shows a failed required check and an unanswered written review", (t) => {
-  const { gate } = rateLimitedGh(t, restPr({
+  const { gate } = stubGh(t, restPr({
     [`repos/o/r/commits/${HEAD}/check-runs`]: { total_count: 2, check_runs: [
       { name: "ci", status: "completed", conclusion: "failure" },
       { name: "Visual Recap", status: "completed", conclusion: "failure" },
@@ -884,7 +992,7 @@ for (const [failure, httpError] of [
   ["a REST rate limit", "You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)"],
 ]) {
   test(`GraphQL quota spent: ${failure} on the rulesets read stops the gate instead of demoting a required check`, (t) => {
-    const { gate } = rateLimitedGh(t, restPr({
+    const { gate } = stubGh(t, restPr({
       [`repos/o/r/commits/${HEAD}/check-runs`]: { total_count: 2, check_runs: [
         { name: "ci", status: "completed", conclusion: "success" },
         { name: "lint", status: "completed", conclusion: "failure" },
@@ -901,7 +1009,7 @@ for (const [failure, httpError] of [
 
 test("GraphQL quota spent: REST reads the PR's state, so a merged PR still blocks", (t) => {
   const pr = restPr()["repos/o/r/pulls/7"];
-  const { gate } = rateLimitedGh(t, restPr({ "repos/o/r/pulls/7": { ...pr, state: "closed", merged: true } }));
+  const { gate } = stubGh(t, restPr({ "repos/o/r/pulls/7": { ...pr, state: "closed", merged: true } }));
   const { stderr, result } = gate("--expected-head", HEAD);
   assert.ok(result, stderr);
   assert.equal(result.state, "blocked");
@@ -910,10 +1018,10 @@ test("GraphQL quota spent: REST reads the PR's state, so a merged PR still block
 
 test("GraphQL quota spent: a standing change request in the REST reviews blocks, and a dismissal lifts it", (t) => {
   const review = (state, submitted_at) => ({ user: { login: HUMAN, type: "User" }, state, commit_id: HEAD, submitted_at, body: "" });
-  const requested = rateLimitedGh(t, restPr({ "repos/o/r/pulls/7/reviews": [review("CHANGES_REQUESTED", REVIEWED_AT)] })).gate("--expected-head", HEAD);
+  const requested = stubGh(t, restPr({ "repos/o/r/pulls/7/reviews": [review("CHANGES_REQUESTED", REVIEWED_AT)] })).gate("--expected-head", HEAD);
   assert.ok(requested.result, requested.stderr);
   assert.ok(requested.result.reasons.includes("Review decision is CHANGES_REQUESTED"));
-  const dismissed = rateLimitedGh(t, restPr({
+  const dismissed = stubGh(t, restPr({
     "repos/o/r/pulls/7/reviews": [review("CHANGES_REQUESTED", REVIEWED_AT), review("DISMISSED", LATER)],
   })).gate("--expected-head", HEAD);
   assert.deepEqual(dismissed.result.reasons, ["review threads unknown: GraphQL quota"]);
