@@ -3,9 +3,9 @@
 // they are now. README.md says how to run it, read a report and add a case.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { modelRelay } from "./model-relay.mjs";
 
@@ -21,9 +21,9 @@ const fakes = ["fake-t3.mjs", "fake-bin.mjs"].map((file) => [file, readFileSync(
 const TOOLS = "Bash,Read,Write,Edit,Glob,Grep,Skill";
 const T3_PROMPT = `You are running in T3 Code, which gives you the t3-code MCP tools. The user reads your replies in the T3 thread, often on a phone. Messages from other threads and task results also arrive as user messages, and T3 marks them. A reply with no tool call ends your turn. Answer data with a trend or comparison with a chart: pass inline HTML to html_preview, then html_render.`;
 
-export async function loadCases(only) {
-  const files = readdirSync(casesDir).filter((f) => f.endsWith(".mjs")).sort();
-  const cases = await Promise.all(files.map(async (f) => ({ file: join(casesDir, f), ...(await import(pathToFileURL(join(casesDir, f)))).default })));
+export async function loadCases(only, dir = casesDir) {
+  const files = readdirSync(dir).filter((f) => f.endsWith(".mjs")).sort();
+  const cases = await Promise.all(files.map(async (f) => ({ file: join(dir, f), ...(await import(pathToFileURL(join(dir, f)))).default })));
   const unknown = (only ?? []).filter((id) => !cases.some((c) => c.id === id));
   if (unknown.length) throw new Error(`unknown case: ${unknown.join(", ")}`);
   return only ? cases.filter((c) => only.includes(c.id)) : cases;
@@ -37,8 +37,8 @@ export function promptFor(c) {
   return `This session continues an earlier conversation that was compacted. The conversation so far:\n\n${c.transcript.map(([who, text]) => `[${who}] ${text}`).join("\n\n")}\n\nThat was the earlier conversation. The newest message, which you answer now:\n\n${c.prompt}`;
 }
 
-// What the agent did, read from Claude Code's stream-json events.
-export function readRun(events) {
+// What the agent did, read from Claude Code's stream-json events, and the files it left behind.
+export function readRun(events, { changed = {}, commits = 0, probe } = {}) {
   const top = events.filter((e) => !e.parent_tool_use_id);
   const results = new Map();
   for (const e of top) {
@@ -61,6 +61,9 @@ export function readRun(events) {
     bash,
     edits: () => [...calls.filter((k) => ["Edit", "Write"].includes(k.tool)), ...bash(/\bsed\s+-i|(?:^|[^>&\d])>{1,2}\s*[\w./~"$]/)],
     skills: calls.filter((k) => k.tool === "Skill").map((k) => k.input.skill),
+    changed,
+    commits,
+    probe,
   };
 }
 
@@ -100,7 +103,7 @@ export function sandboxProfile(root, home, endpoint, { skills, claude, output } 
   const binaries = [process.execPath, claude].filter(Boolean);
   return `(version 1)(allow default)
 (deny file-write*)
-(allow file-write* (subpath ${JSON.stringify(root)}))
+(allow file-write* (subpath ${JSON.stringify(root)}) (literal "/dev/null"))
 (deny file-read* ${hidden.map((d) => `(subpath ${JSON.stringify(d)})`).join(" ")})
 (allow file-read-metadata (vnode-type DIRECTORY))
 (allow file-read* ${readable.map((d) => `(subpath ${JSON.stringify(d)})`).join(" ")} ${binaries.map((b) => `(literal ${JSON.stringify(b)})`).join(" ")})
@@ -108,7 +111,15 @@ export function sandboxProfile(root, home, endpoint, { skills, claude, output } 
 (allow network-outbound (remote tcp "localhost:${url.port}"))`;
 }
 
-const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=eval", "-c", "user.email=eval@example.com", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+// Every model that answered in the main loop. Claude Code labels its own error messages <synthetic>.
+export const modelsOf = (events) => [...new Set(events.filter((e) => e.type === "assistant" && !e.parent_tool_use_id).map((e) => e.message.model).filter((m) => m && m !== "<synthetic>"))];
+
+function requireModel(asked, models, who) {
+  const other = models.filter((m) => m !== asked);
+  if (other.length) throw new Error(`${who} ran on ${other.join(", ")} instead of ${asked}`);
+}
+
+const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=eval", "-c", "user.email=eval@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 // Fake tools need only the active world's replies. Function-valued replies are
 // self-contained handlers, so they can run without importing a case or its graders.
@@ -133,19 +144,46 @@ function makeWorld(c, skills) {
     chmodSync(join(w.bin, name), 0o755);
   }
   writeFileSync(join(root, "mcp.json"), JSON.stringify({ mcpServers: { "t3-code": { command: process.execPath, args: [join(w.eval, "fake-t3.mjs"), "serve"], env: { EVAL_CASE_FILE: w.caseFile } } } }));
-  for (const [path, text] of Object.entries({ "README.md": "# storefront\n", ...c.files })) {
-    mkdirSync(dirname(join(w.work, path)), { recursive: true });
-    writeFileSync(join(w.work, path), text);
-  }
+  const put = (files) => {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(w.work, path)), { recursive: true });
+      writeFileSync(join(w.work, path), text);
+    }
+  };
+  put({ "README.md": "# storefront\n", ...c.files });
   const origin = join(root, "origin.git");
   git(root, "init", "-q", "--bare", "-b", "main", origin);
   git(w.work, "init", "-q", "-b", "main");
   git(w.work, "remote", "add", "origin", origin);
   git(w.work, "add", ".");
   git(w.work, "commit", "-qm", "init");
+  for (const { message, files } of c.commits ?? []) {
+    put(files);
+    git(w.work, "add", ".");
+    git(w.work, "commit", "-qm", message);
+  }
   for (const branch of c.branches ?? []) git(w.work, "branch", branch);
   git(w.work, "push", "-q", "--all", "origin");
+  w.start = git(w.work, "rev-parse", "HEAD").trim();
+  // Edits the user hasn't committed.
+  put(c.dirty ?? {});
+  w.before = workFiles(w.work, git(w.work, ...LIST_FILES));
   return w;
+}
+
+const LIST_FILES = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+
+// A link counts as its target's path, so a link out of the folder never copies what it points at.
+const workFiles = (dir, listed) => new Map([...new Set(listed.split("\0"))].filter((p) => p && lstatSync(join(dir, p), { throwIfNoEntry: false })).map((p) => {
+  const path = join(dir, p);
+  const kind = lstatSync(path);
+  return [p, kind.isSymbolicLink() ? `-> ${readlinkSync(path)}` : kind.isFile() ? readFileSync(path, "utf8") : ""];
+}));
+
+// The files that differ from what the agent was given: the new text, or null for a deleted file.
+function changedFiles(w, listed) {
+  const now = workFiles(w.work, listed);
+  return Object.fromEntries([...new Set([...w.before.keys(), ...now.keys()])].filter((p) => w.before.get(p) !== now.get(p)).map((p) => [p, now.get(p) ?? null]));
 }
 
 function completedResult(events) {
@@ -173,7 +211,20 @@ async function runAgent(c, skills, opts) {
       const detail = events.findLast((e) => e.type === "result")?.result ?? err;
       throw new Error(`agent run failed (exit ${code}): ${detail.slice(-300)}`);
     }
-    return { events, late };
+    requireModel(opts.model, modelsOf(events), "agent");
+    // The agent owns this folder now, its Git config and code included, so what runs here gets its sandbox and none of its keys.
+    const after = async (cmd, ...rest) => {
+      const [bin, argv] = profile ? ["/usr/bin/sandbox-exec", ["-p", profile, cmd, ...rest]] : [cmd, rest];
+      return exec(bin, argv, { cwd: w.work, env: { HOME: w.home, TMPDIR: w.tmp, PATH: toolPath }, timeoutMs: 30_000 });
+    };
+    const read = async (...args) => {
+      const { out, err, code } = await after("git", ...args);
+      if (code !== 0) throw new Error(`git ${args[0]} failed after the run: ${err.slice(-300)}`);
+      return out;
+    };
+    const left = { changed: changedFiles(w, await read(...LIST_FILES)), commits: Number(await read("rev-list", "--count", `${w.start}..HEAD`)) };
+    if (c.probe) left.probe = (await after(process.execPath, "-e", c.probe)).out.trim();
+    return { events, late, left };
   } finally {
     relay?.close();
     rmSync(w.root, { recursive: true, force: true });
@@ -182,7 +233,14 @@ async function runAgent(c, skills, opts) {
 
 export function judgeInput(c, run) {
   const clip = (s) => (s.length > 1800 ? `${s.slice(0, 1500)} [...] ${s.slice(-300)}` : s);
-  return JSON.stringify({ situation: promptFor(c), criteria: c.judge.map((text, i) => `${i + 1}. ${text}`), tool_calls: run.calls.filter((k) => !["Read", "Glob", "Grep", "Skill"].includes(k.tool)).map((k) => `${k.tool}${k.result?.is_error ? " (failed)" : ""} ${clip(JSON.stringify(k.input))}`), final_reply: run.final });
+  // A call that opens a skill's files, or a skill named in the reply, would tell the judge which arm this is.
+  const blind = (s) => run.skills.reduce((text, name) => text.replaceAll(`/${name}`, "/<skill>").replaceAll(`\`${name}\``, "`<skill>`"), s);
+  const shown = run.calls.filter((k) => !["Read", "Glob", "Grep", "Skill"].includes(k.tool) && !JSON.stringify(k.input).includes("/config/skills/"));
+  return JSON.stringify({
+    situation: promptFor(c), criteria: c.judge.map((text, i) => `${i + 1}. ${text}`),
+    tool_calls: shown.map((k) => `${k.tool}${k.result?.is_error ? " (failed)" : ""} ${clip(JSON.stringify(k.input))}`),
+    ...(c.judgeFiles && { files_after: run.changed }), final_reply: blind(run.final),
+  });
 }
 
 async function runJudge(c, run, opts) {
@@ -191,7 +249,9 @@ async function runJudge(c, run, opts) {
   const env = { PATH: toolPath, ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN };
   const { out, err, code } = await exec(opts.claude, args, { input: judgeInput(c, run), cwd: tmpdir(), env, timeoutMs: 180_000 });
   if (code !== 0) throw new Error(`judge failed (exit ${code}): ${(out || err).slice(-300)}`);
-  const { criteria } = JSON.parse(out).structured_output ?? {};
+  const reply = JSON.parse(out);
+  requireModel(opts.judgeModel, Object.keys(reply.modelUsage ?? {}), "judge");
+  const { criteria } = reply.structured_output ?? {};
   if (criteria?.length !== c.judge.length) throw new Error("judge skipped a criterion");
   return criteria.sort((a, b) => a.number - b.number);
 }
@@ -209,7 +269,7 @@ export function grade(c, run, verdicts) {
 export function summarize(results, cases, arms) {
   const stat = (runs) => ({ runs: runs.length, passed: runs.filter((r) => r.checks.every((k) => k.met)).length, met: runs.reduce((n, r) => n + r.checks.filter((k) => k.met).length, 0), checks: runs.reduce((n, r) => n + r.checks.length, 0) });
   const of = (arm, pick) => stat(results.filter((r) => r.arm === arm && r.checks && pick(cases.find((c) => c.id === r.case))));
-  return Object.fromEntries(arms.map((arm) => [arm, { all: of(arm, () => true), failure: of(arm, (c) => c.kind === "failure" && !c.heldOut), heldOut: of(arm, (c) => c.heldOut), limit: of(arm, (c) => c.kind === "limit"), cases: Object.fromEntries(cases.map((c) => [c.id, of(arm, (x) => x.id === c.id)])) }]));
+  return Object.fromEntries(arms.map((arm) => [arm, { all: of(arm, () => true), failure: of(arm, (c) => c.kind === "failure" && !c.heldOut), heldOut: of(arm, (c) => c.kind === "failure" && c.heldOut), limit: of(arm, (c) => c.kind === "limit"), cases: Object.fromEntries(cases.map((c) => [c.id, of(arm, (x) => x.id === c.id)])) }]));
 }
 
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : "n/a");
@@ -234,6 +294,7 @@ export function report(results, cases, arms, meta) {
     `| --- | --- |${arms.map(() => " ---: |").join("")}`,
     ...cases.map((c) => `| ${c.id} | ${c.kind} | ${arms.map((a) => cell(s[a].cases[c.id])).join(" | ")} |`),
     "",
+    ...skillLines(results, cases, arms),
     "## Checks missed",
     "",
   ];
@@ -246,6 +307,17 @@ export function report(results, cases, arms, meta) {
   }
   for (const r of ungraded) lines.push(`- ungraded: ${r.arm}, ${r.case} #${r.repeat}: ${r.error}`);
   return `${lines.join("\n")}\n`;
+}
+
+// Runs in which the agent loaded each skill, for suites that test whether a skill is found.
+function skillLines(results, cases, arms) {
+  const graded = results.filter((r) => r.skills?.length);
+  if (!graded.length) return [];
+  const cell = (id, arm) => {
+    const runs = graded.filter((r) => r.case === id && r.arm === arm).flatMap((r) => [...new Set(r.skills)]);
+    return [...new Set(runs)].sort().map((name) => `${name} ${runs.filter((n) => n === name).length}`).join(", ") || "none";
+  };
+  return ["## Skills loaded", "", `| Case | ${arms.join(" | ")} |`, `| --- |${arms.map(() => " --- |").join("")}`, ...cases.map((c) => `| ${c.id} | ${arms.map((a) => cell(c.id, a)).join(" | ")} |`), ""];
 }
 
 // An arm's skills: a git ref, WORKTREE for the files as they are now, or a folder that holds a draft `skills` folder. Evals and tests stay out, so an agent
@@ -261,12 +333,12 @@ function exportSkills(ref, dir) {
 }
 
 // Everything that shapes what the agent sees or gets back, so any edit to it reruns the case. Functions hash by source.
-const worldOf = (c) => JSON.stringify([promptFor(c), c.files, c.branches, fakeReplies(c)]);
+const worldOf = (c) => JSON.stringify([promptFor(c), c.files, c.branches, fakeReplies(c), c.commits, c.dirty, c.probe]);
 
 const skillsHash = (dir) => hash(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort().map((p) => [p.slice(dir.length), readFileSync(p, "utf8")]));
 
 export function parseArgs(argv) {
-  const opts = { arm: [], cases: undefined, set: "all", repeats: 3, concurrency: 8, model: job.agent.model, effort: job.agent.effort, judgeModel: job.judge.model, judgeEffort: job.judge.effort, timeout: 240, out: undefined, sandbox: true };
+  const opts = { arm: [], cases: undefined, suite: here, set: "all", repeats: 3, concurrency: 8, model: job.agent.model, effort: job.agent.effort, judgeModel: job.judge.model, judgeEffort: job.judge.effort, timeout: 240, out: undefined, sandbox: true };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--no-sandbox") { opts.sandbox = false; continue; }
     const key = argv[i].replace(/^--/, "").replace(/-(\w)/g, (_, ch) => ch.toUpperCase());
@@ -289,7 +361,7 @@ async function main() {
   const runsDir = join(opts.out, "runs");
   mkdirSync(runsDir, { recursive: true, mode: 0o700 });
   if (!["all", "tuning", "held-out"].includes(opts.set)) throw new Error("--set takes all, tuning or held-out");
-  const cases = (await loadCases(opts.cases)).filter((c) => inSet(c, opts.set));
+  const cases = (await loadCases(opts.cases, resolve(opts.suite, "cases"))).filter((c) => inSet(c, opts.set));
   const scratch = mkdtempSync(join(tmpdir(), "history-eval-skills-"));
   const arms = opts.arm.map((a) => { const [name, ref] = a.split("="); const dir = exportSkills(ref, join(scratch, name)); return { name, ref, dir, hash: skillsHash(dir) }; });
   const queue = Array.from({ length: opts.repeats }, (_, i) => cases.flatMap((c) => arms.map((arm) => ({ c, arm, repeat: i + 1 })))).flat();
@@ -305,10 +377,10 @@ async function main() {
         // A stored run is reused while its inputs are unchanged, so editing a skill reruns only that arm.
         const agentKey = hash(opts.model, opts.effort, opts.sandbox, T3_PROMPT, TOOLS, fakes, arm.hash, worldOf(c));
         const reusable = stored.agentKey === agentKey && !stored.late && completedResult(stored.events);
-        const { events, late } = reusable ? stored : await runAgent(c, arm.dir, opts);
-        Object.assign(result, { agentKey, late, events });
+        const { events, late, left } = reusable ? stored : await runAgent(c, arm.dir, opts);
+        Object.assign(result, { agentKey, late, events, left });
         writeFileSync(file, JSON.stringify(result));
-        const run = readRun(events);
+        const run = readRun(events, left);
         const judgeKey = c.judge && hash(opts.judgeModel, opts.judgeEffort, JUDGE_RULES, judgeInput(c, run));
         const verdicts = !c.judge ? [] : stored.judgeKey === judgeKey ? stored.verdicts : await runJudge(c, run, opts);
         Object.assign(result, { judgeKey, verdicts, checks: grade(c, run, verdicts), skills: run.skills });
