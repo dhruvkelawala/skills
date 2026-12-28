@@ -34,7 +34,7 @@ Some requests name a model for each stage: "cast 50 deep seeks across the web, f
 - Names joined by a slash ("Neon/Sol") are separate names. Route each, and ask when one is refused or it is unclear whether the user wants one or both.
 - Start a stage once the one it reads from has finished, and give it those outputs.
 - When a stage's route is refused or unavailable, hold that stage and every stage that needs it, and tell the user. Never run it on another stage's model.
-- Read-only research workers on the Deep Seek alias are a [breadth](../breadth/SKILL.md) run, which pins the same model, keeps its own default effort unless the user names one, and says how to batch a large count.
+- Read-only research workers on the Deep Seek alias are a [breadth](../breadth/SKILL.md) run, which pins the same model, keeps its own default effort unless the user names one, and says how to batch a large count. Its runner refuses `low`, so at that effort start delegates on the routed target instead.
 
 ## 2. Confirm once per thread
 
