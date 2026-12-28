@@ -1,0 +1,6 @@
+interface:
+  display_name: "Issue to main"
+  short_description: "Ship one issue to a trunk without PRs, in small checked commits"
+  default_prompt: "Use $issue-to-main to build this issue in small commits, push each one to the trunk, watch CI and Trunkr, and recover or fix forward."
+policy:
+  allow_implicit_invocation: false
