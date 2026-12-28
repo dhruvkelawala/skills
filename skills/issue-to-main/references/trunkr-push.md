@@ -50,7 +50,10 @@ A finding belongs to these commits when Trunkr blames one of them for it, or whe
 **CI.** Read the workflow file and its run for the commit.
 
 - **Cancelled:** rerun the job once, and wait again.
+- **The workflow failed to start, or failed before creating the job:** treat it as `ci-failed`.
+- **The workflow ran without a job of that name:** correct the name from the run's job list, and watch again.
 - **Skipped, or no run at all:** a path filter, an `if:` or `[skip ci]` left this commit out. Start the workflow with `gh workflow run <file> --ref <branch>` when it allows that and the commit is still the trunk's newest. Otherwise record why the check does not apply, and watch again with the checks that do, or `--no-ci` when none do.
+- **Anything else, or cancelled twice:** stop as `blocked` and name the check.
 
 **Trunkr,** once CI is green. Read `trunkr.run` and `trunkr.last_attempt`.
 

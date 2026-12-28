@@ -108,7 +108,7 @@ test("required CI decides before the review does", async () => {
   assert.equal(await status({ checks: [ciCheck(null)] }), "pending pending");
   assert.equal(await status({ checks: [] }), "pending pending");
   assert.equal(await status({ checks: [ciCheck("cancelled")] }), "pending unresolved");
-  assert.equal(await status({ checks: [], runs: [ciRun({ conclusion: "startup_failure" })] }), "ci-failed failed");
+  assert.equal(await status({ checks: [], runs: [ciRun({ conclusion: "startup_failure" })] }), "pending unresolved");
   assert.equal(await status({ checks: [], runs: [ciRun({ conclusion: null, status: "queued" }), ciRun({ name: "Release", path: "release.yml", check_suite_id: 3, conclusion: "startup_failure" })] }), "pending pending");
   assert.equal(await status({ checks: [], statuses: [{ context: "Check", state: "failure" }] }), "ci-failed failed");
   assert.equal(await status({ checks: [] }, { checks: [] }), "findings-open none");
@@ -120,7 +120,11 @@ test("a required check that will never report is told apart from one still to co
   assert.equal(await state({ checks: [], runs: [ciRun()] }), "unresolved");
   assert.equal(await state({ checks: [], runs: [ciRun({ conclusion: "failure" })] }), "failed");
   assert.equal(await state({ checks: [ciCheck("skipped")] }), "unresolved");
-  assert.equal(await state({ checks: [ciCheck("failure", { name: "Build" }), ciCheck("skipped")] }), "failed");
+  const release = ciRun({ name: "Release", path: "release.yml", check_suite_id: 3, conclusion: "startup_failure" });
+  assert.equal(await state({ checks: [], runs: [release] }), "unresolved");
+  const skippedBeside = (name) => [ciCheck("failure", { name }), ciCheck("skipped")];
+  assert.equal(await state({ checks: skippedBeside("Build"), runs: [ciRun({ conclusion: "failure" })] }), "failed");
+  assert.equal(await state({ checks: skippedBeside("Allowed to fail"), runs: [ciRun()] }), "unresolved");
 });
 
 test("Trunkr can post as the Actions bot, and is never missed when the caller expected another", async () => {

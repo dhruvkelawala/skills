@@ -71,11 +71,11 @@ async function readCi({ repo, checks: required, app }, head, runs, github) {
   const checks = reported.filter((check) => required.some((wanted) => matches(check, wanted)));
   const missing = required.filter((wanted) => !reported.some((check) => matches(check, wanted)));
   const other_failed = reported.filter((check) => !checks.includes(check) && FAILED.has(check.conclusion));
-  // GitHub skips or cancels a job when one it needs has failed.
+  // GitHub skips or cancels a job when one it needs has failed. A run that still succeeds only had failures it allows.
   const verdict = ({ conclusion, suite }) => {
     if (conclusion === null) return "pending";
     if (PASSED.has(conclusion)) return "green";
-    return FAILED.has(conclusion) || (suite && other_failed.some((other) => other.suite === suite)) ? "failed" : "unresolved";
+    return FAILED.has(conclusion) || (suite && bySuite.get(suite)?.conclusion !== "success" && other_failed.some((other) => other.suite === suite)) ? "failed" : "unresolved";
   };
   const verdicts = [...checks.map(verdict), ...missing.map((wanted) => verdictOfMissing(wanted, runs))];
   const state = ["failed", "pending", "unresolved"].find((one) => verdicts.includes(one)) ?? "green";
@@ -88,8 +88,9 @@ function verdictOfMissing(wanted, runs) {
   const latest = [...runs.latest].filter((run) => !isTrunkrRun(run));
   const own = latest.find((run) => wanted.startsWith(`${run.name}/`));
   if (own) return own.status !== "completed" ? "pending" : FAILED.has(own.conclusion) ? "failed" : "unresolved";
+  // GitHub may name a workflow it can't parse by its path, so the broken one could be anyone's: worth a look, not a revert.
   const ended = latest.every((run) => run.status === "completed");
-  return ended && latest.some((run) => run.conclusion === "startup_failure") ? "failed" : "pending";
+  return ended && latest.some((run) => run.conclusion === "startup_failure") ? "unresolved" : "pending";
 }
 
 // A commit can carry several runs of one workflow, such as a push and a manual rerun. The newest one speaks for it.
