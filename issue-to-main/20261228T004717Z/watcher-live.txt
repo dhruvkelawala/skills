@@ -1,0 +1,105 @@
+Head: dcff5c6ffe0f37b2ff6c133a0f1c3b32a6f81932. Read-only, against live BloodProxy. Findings trimmed to four fields.
+
+$ trunkr-push-watch.mjs --repo dhruvkelawala/BloodProxy --sha cdae824367e6ee2d1269d21c8263601d32605580 --no-ci
+{
+  "status": "findings-open",
+  "reason": "open findings from these commits: 1",
+  "ci": {
+    "state": "none",
+    "checks": []
+  },
+  "cursor": "a1eef572a03fabea7792eb3334df785ce46eae7b",
+  "actionable": [
+    {
+      "key": "2cceaf0312ad",
+      "severity": "medium",
+      "title": "Search now drops the provider's Retry-After instruction",
+      "introduced": "cdae824367e6ee2d1269d21c8263601d32605580"
+    }
+  ],
+  "advisory": []
+}
+exit 2
+
+$ trunkr-push-watch.mjs --repo dhruvkelawala/BloodProxy --sha 630ce983bc424a34e4b71496482571626f20b756 --no-ci
+{
+  "status": "clean",
+  "reason": "Trunkr reviewed every commit and has no actionable finding from them",
+  "ci": {
+    "state": "none",
+    "checks": []
+  },
+  "cursor": "a1eef572a03fabea7792eb3334df785ce46eae7b",
+  "actionable": [],
+  "advisory": [
+    {
+      "key": "c542d278e83c",
+      "severity": "low",
+      "title": "Login and status silently discard dotenv load warnings",
+      "introduced": "630ce983bc424a34e4b71496482571626f20b756"
+    }
+  ]
+}
+exit 0
+
+$ trunkr-push-watch.mjs --repo dhruvkelawala/BloodProxy --sha a1eef572a03fabea7792eb3334df785ce46eae7b --check CI/Check
+{
+  "status": "ci-failed",
+  "reason": "required CI failed on a1eef572a03fabea7792eb3334df785ce46eae7b",
+  "ci": {
+    "state": "failed",
+    "checks": [
+      {
+        "name": "Check",
+        "workflow": "CI",
+        "conclusion": "failure",
+        "url": "https://github.com/dhruvkelawala/BloodProxy/actions/runs/52030738424/job/160876342154"
+      }
+    ]
+  },
+  "actionable": [],
+  "advisory": []
+}
+exit 2
+
+$ trunkr-push-watch.mjs --repo dhruvkelawala/BloodProxy --sha 8477149a7e01ae3a5b233a27c116f160732f4adc --check CI/Check
+{
+  "status": "pending",
+  "reason": "Trunkr's cursor has not reached 8477149a7e01ae3a5b233a27c116f160732f4adc, and no Trunkr run exists for that commit",
+  "ci": {
+    "state": "green",
+    "checks": [
+      {
+        "name": "Check",
+        "workflow": "CI",
+        "conclusion": "success",
+        "url": "https://github.com/dhruvkelawala/BloodProxy/actions/runs/52034414405/job/160888287918"
+      }
+    ]
+  },
+  "cursor": "a1eef572a03fabea7792eb3334df785ce46eae7b",
+  "actionable": [],
+  "advisory": []
+}
+exit 1
+
+$ trunkr-push-watch.mjs --repo dhruvkelawala/BloodProxy --sha 8477149a7e01ae3a5b233a27c116f160732f4adc --check CI/Check --no-trunkr
+{
+  "status": "not-enrolled",
+  "reason": "read CI alone, as asked",
+  "ci": {
+    "state": "green",
+    "checks": [
+      {
+        "name": "Check",
+        "workflow": "CI",
+        "conclusion": "success",
+        "url": "https://github.com/dhruvkelawala/BloodProxy/actions/runs/52034414405/job/160888287918"
+      }
+    ]
+  },
+  "actionable": [],
+  "advisory": []
+}
+exit 0
+

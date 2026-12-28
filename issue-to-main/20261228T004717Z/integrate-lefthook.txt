@@ -1,0 +1,31 @@
+Head: dcff5c6ffe0f37b2ff6c133a0f1c3b32a6f81932. Real lefthook, throwaway remote.
+
+# 1. a slice the hook rejects
+$ integrate.py publish --repo . --branch main --trust-push-hook --skip-baseline --base 3310a7101781592aa1f4fd9a37935aeed07dbd36 --receipt <tmp>/r/1.json
+failed: push exited 1 and the commit is not in remote history; log: <tmp>/r/1-check-03r11j1s.log
+exit 1
+main moved: no
+
+# 2. the repaired slice
+$ integrate.py publish --repo . --branch main --trust-push-hook --skip-baseline --base 3310a7101781592aa1f4fd9a37935aeed07dbd36 --receipt <tmp>/r/2.json
+{"state": "pushed", "head": "a5174fabc4b02a4a972217c4dc2df7941c592fbe", "recovery_head": null, "receipt": "<tmp>/r/2.json"}
+exit 0
+
+# 3. recover it
+$ integrate.py recover --repo . --branch main --trust-push-hook --receipt <tmp>/r/2.json --reason demo CI failure
+{"state": "reverted", "head": "a5174fabc4b02a4a972217c4dc2df7941c592fbe", "recovery_head": "d4d3f2cad81f7e5f2196c869fa50849291a3eeee", "receipt": "<tmp>/r/2.json"}
+exit 0
+
+# what the hook checked, once per push
+checked feat: broken: broken
+checked feat: after: after
+checked Revert "feat: after": before
+
+Revert "feat: after"
+feat: after
+base
+
+# 4. lefthook switched off
+$ integrate.py publish --repo . --branch main --trust-push-hook --skip-baseline --base d4d3f2cad81f7e5f2196c869fa50849291a3eeee --receipt <tmp>/r/3.json
+refused: LEFTHOOK or LEFTHOOK_EXCLUDE turns hook checks off; unset it
+exit 2
