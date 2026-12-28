@@ -108,6 +108,9 @@ class Integration:
         if self.receipt.exists():
             require(self.receipt.is_file(), "receipt is not a regular file")
             self.data = json.loads(self.receipt.read_text())
+            if self.args.mode == "recover":
+                # Setup may only turn out to be needed in recovery's fresh checkout.
+                identity["prepare"] = self.data.get("identity", {}).get("prepare")
             require(self.data.get("version") == 1 and self.data.get("identity") == identity, "receipt belongs to a different destination or check configuration")
             sha(self.data["head"])
             sha(self.data["base"])
@@ -311,6 +314,7 @@ def git(repo, *args):
 def require_push_hook(repo):
     hook = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push"))
     require(hook.is_file() and os.access(hook, os.X_OK), f"--trust-push-hook needs an executable pre-push hook at {hook}")
+    require(os.environ.get("HUSKY") != "0", "HUSKY=0 turns hook checks off; unset it")
     # lefthook's generated hook exits 0 without running anything in each of these cases.
     if "lefthook" not in hook.read_text(errors="replace"):
         return

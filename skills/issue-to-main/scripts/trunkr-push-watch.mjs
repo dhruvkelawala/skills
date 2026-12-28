@@ -16,6 +16,7 @@ const USAGE = `usage: trunkr-push-watch.mjs --repo <owner/name> --sha <sha> [--s
   --check     a required check or commit status, as "Name" or "Workflow/Name"
   --no-ci     the repository has no required CI
   --reject    a finding checked against the code and turned down; it stops counting as actionable
+  --trunkr-app the bot Trunkr posts as (default trunkr-review)
   --no-trunkr Trunkr is switched off here, so read CI alone
   --wait      poll until the status is no longer pending (default 45 minutes, every 60 seconds)
 
@@ -45,7 +46,7 @@ export async function inspect(options, github, isAncestor) {
     ? { status: "not-enrolled", reason: "read CI alone, as asked", actionable: [], advisory: [] }
     : await readTrunkr(options, head, runs, github, isAncestor);
   const result = (status, reason) => ({ status, reason, ...base, trunkr });
-  if (ci.state === "unresolved") return result("pending", "a required check ended without a verdict; waiting won't change it, so rerun it");
+  if (ci.state === "unresolved") return result("pending", "a required check ended without a verdict, so waiting won't change it");
   if (ci.state === "pending") return result("pending", ci.missing.length ? `not reported yet: ${ci.missing.join(", ")}` : "required CI is still running");
   return result(trunkr.status, trunkr.reason);
 }
@@ -59,8 +60,8 @@ async function readCi({ repo, checks: required, app }, head, runs, github) {
   const reported = [];
   for (const check of found) {
     const run = bySuite.get(check.check_suite?.id);
-    if (check.app?.slug === app || (run && (!runs.latest.has(run) || isTrunkrRun(run)))) continue;
-    reported.push({ name: check.name, workflow: run?.name ?? null, conclusion: check.status === "completed" ? check.conclusion : null, url: check.html_url ?? null });
+    if ((check.app?.slug === app && check.name === "trunkr") || (run && (!runs.latest.has(run) || isTrunkrRun(run)))) continue;
+    reported.push({ name: check.name, workflow: run?.name ?? null, suite: check.check_suite?.id, conclusion: check.status === "completed" ? check.conclusion : null, url: check.html_url ?? null });
   }
   for (const { context, state, target_url } of statuses) {
     reported.push({ name: context, workflow: null, conclusion: state === "pending" ? null : state, url: target_url ?? null });
@@ -69,14 +70,26 @@ async function readCi({ repo, checks: required, app }, head, runs, github) {
   const matches = (check, wanted) => check.name === wanted || `${check.workflow}/${check.name}` === wanted;
   const checks = reported.filter((check) => required.some((wanted) => matches(check, wanted)));
   const missing = required.filter((wanted) => !reported.some((check) => matches(check, wanted)));
-  // A workflow that never started reports no checks, so its missing check would otherwise look pending forever.
-  const neverStarted = missing.length > 0 && [...runs.latest].some((run) => run.conclusion === "startup_failure" && !isTrunkrRun(run));
-  let state = "green";
-  if (neverStarted || checks.some((check) => FAILED.has(check.conclusion))) state = "failed";
-  else if (missing.length || checks.some((check) => check.conclusion === null)) state = "pending";
-  else if (!checks.every((check) => PASSED.has(check.conclusion))) state = "unresolved";
   const other_failed = reported.filter((check) => !checks.includes(check) && FAILED.has(check.conclusion));
-  return { sha: head, state, checks, missing, other_failed };
+  // GitHub skips or cancels a job when one it needs has failed.
+  const verdict = ({ conclusion, suite }) => {
+    if (conclusion === null) return "pending";
+    if (PASSED.has(conclusion)) return "green";
+    return FAILED.has(conclusion) || (suite && other_failed.some((other) => other.suite === suite)) ? "failed" : "unresolved";
+  };
+  const verdicts = [...checks.map(verdict), ...missing.map((wanted) => verdictOfMissing(wanted, runs))];
+  const state = ["failed", "pending", "unresolved"].find((one) => verdicts.includes(one)) ?? "green";
+  const shown = (list) => list.map(({ suite, ...check }) => check);
+  return { sha: head, state, checks: shown(checks), missing, other_failed: shown(other_failed) };
+}
+
+// A check may be missing because it hasn't started, or because its workflow ended without ever creating it.
+function verdictOfMissing(wanted, runs) {
+  const latest = [...runs.latest].filter((run) => !isTrunkrRun(run));
+  const own = latest.find((run) => wanted.startsWith(`${run.name}/`));
+  if (own) return own.status !== "completed" ? "pending" : FAILED.has(own.conclusion) ? "failed" : "unresolved";
+  const ended = latest.every((run) => run.status === "completed");
+  return ended && latest.some((run) => run.conclusion === "startup_failure") ? "failed" : "pending";
 }
 
 // A commit can carry several runs of one workflow, such as a push and a manual rerun. The newest one speaks for it.
@@ -123,6 +136,8 @@ async function readTrunkr({ repo, branch, shas, rejected, app }, head, runs, git
   if (!repository?.object) throw new Error(`cannot read ${branch ?? "the default branch"} of ${repo}`);
   const isApp = (actor) => actor?.__typename === "Bot" && actor.login === app;
   const issue = repository.issues.nodes.find((item) => isApp(item.author));
+  const stranger = repository.issues.nodes.find(({ author, body }) => author?.__typename === "Bot" && !isApp(author) && markerIn(body));
+  if (!issue && stranger) throw new Error(`Trunkr posts as ${stranger.author.login} here; pass --trunkr-app ${stranger.author.login}`);
   const issueBody = issue && (issue.lastEditedAt === null || isApp(issue.editor)) ? issue.body : "";
   const marks = repository.object.history.nodes.flatMap(({ oid, checkSuites }) =>
     checkSuites.nodes.flatMap(({ checkRuns }) => checkRuns.nodes)

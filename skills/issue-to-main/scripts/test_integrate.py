@@ -265,6 +265,17 @@ class IntegrationTests(unittest.TestCase):
         self.assert_ok(self.run_helper("recover", check=None, flags=flags))
         self.assertEqual(log.read_text().splitlines()[1:], [f"{self.remote_head()} before"])
 
+    def test_recovery_accepts_setup_that_publication_did_not_need(self):
+        (self.repo / ".git" / "info" / "exclude").write_text("deps\n")
+        (self.repo / "deps").write_text("installed")
+        self.install_hook("test -f deps\n")
+        self.assert_ok(self.run_helper(check=None, flags=["--trust-push-hook", "--skip-baseline"]))
+        blocked = self.run_helper("recover", check=None, flags=["--trust-push-hook"])
+        self.assertEqual(blocked.returncode, 1, blocked.stdout + blocked.stderr)
+        self.assertEqual(self.remote_head(), self.head)
+        self.assert_ok(self.run_helper("recover", check=None, flags=["--trust-push-hook"], prepare=[["touch", "deps"]]))
+        self.assertEqual(git(self.remote, "show", "main:value.txt"), "before")
+
     def test_failing_push_hook_keeps_main_and_its_output(self):
         self.install_hook("echo 'hook found a bug'; exit 1\n")
         result = self.run_helper(check=None, flags=["--trust-push-hook"])
@@ -287,6 +298,7 @@ class IntegrationTests(unittest.TestCase):
             ("no hook", None, {}, "executable pre-push hook"),
             ("no lefthook config", lefthook, {}, "no lefthook config"),
             ("lefthook turned off", lefthook, {"LEFTHOOK": "0"}, "turns hook checks off"),
+            ("husky turned off", "exit 0\n", {"HUSKY": "0"}, "turns hook checks off"),
         ]
         for name, hook, env, message in cases:
             with self.subTest(name):

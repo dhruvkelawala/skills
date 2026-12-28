@@ -109,8 +109,25 @@ test("required CI decides before the review does", async () => {
   assert.equal(await status({ checks: [] }), "pending pending");
   assert.equal(await status({ checks: [ciCheck("cancelled")] }), "pending unresolved");
   assert.equal(await status({ checks: [], runs: [ciRun({ conclusion: "startup_failure" })] }), "ci-failed failed");
+  assert.equal(await status({ checks: [], runs: [ciRun({ conclusion: null, status: "queued" }), ciRun({ name: "Release", path: "release.yml", check_suite_id: 3, conclusion: "startup_failure" })] }), "pending pending");
   assert.equal(await status({ checks: [], statuses: [{ context: "Check", state: "failure" }] }), "ci-failed failed");
   assert.equal(await status({ checks: [] }, { checks: [] }), "findings-open none");
+});
+
+test("a required check that will never report is told apart from one still to come", async () => {
+  const state = async (world) => (await look({ ...mirrored(8), ...world }, { checks: ["CI/Check"] })).ci.state;
+  assert.equal(await state({ checks: [], runs: [ciRun({ status: "in_progress", conclusion: null })] }), "pending");
+  assert.equal(await state({ checks: [], runs: [ciRun()] }), "unresolved");
+  assert.equal(await state({ checks: [], runs: [ciRun({ conclusion: "failure" })] }), "failed");
+  assert.equal(await state({ checks: [ciCheck("skipped")] }), "unresolved");
+  assert.equal(await state({ checks: [ciCheck("failure", { name: "Build" }), ciCheck("skipped")] }), "failed");
+});
+
+test("Trunkr can post as the Actions bot, and is never missed when the caller expected another", async () => {
+  const actions = { __typename: "Bot", login: "github-actions" };
+  const world = { issue: issueOf(marker(checkpoint(8)), { author: actions, editor: actions }) };
+  await assert.rejects(look(world), /--trunkr-app github-actions/);
+  assert.equal((await look(world, { app: "github-actions" })).status, "clean");
 });
 
 test("the newest run of a workflow speaks for the commit, and same-named checks can be told apart", async () => {

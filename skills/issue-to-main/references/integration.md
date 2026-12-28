@@ -10,7 +10,7 @@ gh api repos/<owner>/<repo>/rules/branches/<branch> --jq '[.[] | {type, paramete
 gh api repos/<owner>/<repo>/branches/<branch>/protection   # only when `protected` is true
 ```
 
-A `pull_request` or `merge_queue` rule, or `required_pull_request_reviews`, means the trunk takes no direct pushes, even when this account could bypass it. Required status checks name the CI checks to watch. With no rules, take the names from the workflows that run on a push to the trunk.
+A `pull_request`, `merge_queue` or `required_status_checks` rule, or `required_pull_request_reviews`, means the trunk takes no new commits directly, even when this account could bypass it. GitHub accepts a commit under required status checks only once they have passed on it somewhere else. Take the names of the CI checks to watch from the workflows that run on a push to the trunk.
 
 ## Choose the checks
 
@@ -24,8 +24,8 @@ Read the pre-push hook before trusting it: `git rev-parse --git-path hooks/pre-p
 | The hook runs some of them | `--trust-push-hook --skip-baseline`, and `--check` for the rest | 1 of each |
 
 - **Baseline.** By default the helper first runs setup and checks in a fresh checkout of the base. That shows the recovery setup works before anything is pushed. Skip it once CI is green on the base and the setup commands are known to work in a fresh checkout.
-- **`--trust-push-hook`** makes `--check` optional. It refuses when there is no executable hook, or when a lefthook hook would run nothing: `LEFTHOOK=0`, `LEFTHOOK_EXCLUDE`, no config, or no lefthook. It cannot see what the hook runs, so that judgement is yours. A lefthook `command` with a `files` or `glob` filter can skip itself and still pass.
-- **`--prepare`** sets up a fresh checkout, such as a dependency install. Recovery always needs it when the checks do, even with `--trust-push-hook`.
+- **`--trust-push-hook`** makes `--check` optional. It refuses when there is no executable hook, or when a known hook manager would run nothing: `HUSKY=0`, `LEFTHOOK=0`, `LEFTHOOK_EXCLUDE`, or a lefthook hook with no config or no lefthook. It cannot see what the hook runs, so that judgement is yours. A lefthook `command` with a `files` or `glob` filter can skip itself and still pass.
+- **`--prepare`** sets up a fresh checkout, such as a dependency install. Recovery runs in one, so pass it there whenever the checks or the hook need setup, even when publishing did not.
 - **`--timeout`** bounds each check, and the push together with its hook. The default is 1800 seconds.
 
 Commands are JSON argv arrays, not shell source, and are stored in the receipt, so keep secrets out of them.
@@ -56,7 +56,7 @@ A receipt belongs to one clone, destination, slice and set of checks. The same c
 
 ## Recover
 
-Pass the slice's receipt, the same `--prepare`, `--check` and `--trust-push-hook` flags, and the evidence:
+Pass the slice's receipt, the same `--check` and `--trust-push-hook` flags, the setup a fresh checkout needs, and the evidence:
 
 ```bash
 python3 <skill-dir>/scripts/integrate.py recover \
