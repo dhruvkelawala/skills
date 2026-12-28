@@ -1,6 +1,6 @@
 ---
 name: t3-orchestration
-description: Use when the user names a model, lab or harness (Neon, Sol, Astra, Codex, Antigravity) for a delegate, reviewer or thread, or switches models.
+description: Use when a user names a model, lab or harness (Neon, Sol, Astra, Deep Seek, Codex, Antigravity) for a worker, reviewer or thread, or switches models.
 ---
 
 # T3 orchestration
@@ -9,7 +9,7 @@ Each short name the user says maps to one provider instance and one model in the
 
 ## 1. Route the name
 
-Run the router from this skill's folder with the user's words, effort included:
+Run the router from this skill's folder with the name as the user said it and any effort, leaving out counts and the task:
 
 ```sh
 node <this skill's folder>/route.mjs "neon high"
@@ -20,15 +20,25 @@ It takes a short name, a lab or harness name, or a full model id, which it route
 - `delegate_task.target` for a delegate, subagent or reviewer.
 - `t3_thread_launch.modelSelection` for a new thread.
 
-An effort the user names overrides the alias default. When the routed instance and model are the thread's own and the user asked for no other settings, the host's native subagent tool applies instead.
+An effort the user names overrides the alias default. When an alias lists its `efforts`, the router refuses any other. When the routed instance and model are the thread's own and the user asked for no other settings, the host's native subagent tool applies instead.
 
 The alias table is the single source of truth for which instance and model id a name means. It outranks memory files, earlier briefs and run records. Memories still decide which name a kind of work gets, such as "this project builds on Sol". An older model id a memory pins to the same name is history.
 
 **Done when** you hold a target that route.mjs printed. When it prints an error, show it to the user and ask which model they meant.
 
+### A request with several stages
+
+Some requests name a model for each stage: "cast 50 deep seeks across the web, feed the outputs to Neon xhigh to synthesize, then run experiments".
+
+- Route each named stage on its own. A name and its effort cover that stage only, and a stage with no name keeps its skill's job or the thread's model.
+- Names joined by a slash ("Neon/Sol") are separate names. Route each, and ask when one is refused or it is unclear whether the user wants one or both.
+- Start a stage once the one it reads from has finished, and give it those outputs.
+- When a stage's route is refused or unavailable, hold that stage and every stage that needs it, and tell the user. Never run it on another stage's model.
+- Read-only research workers on the Deep Seek alias are a [breadth](../breadth/SKILL.md) run, which pins the same model, keeps its own default effort unless the user names one, and says how to batch a large count.
+
 ## 2. Confirm once per thread
 
-T3 expects one `orchestrator_capabilities` call per thread before the first `delegate_task`. Call it with `search` set to the router's `verify.search`. Read one fact from the result: whether the provider named in `verify.providerInstanceId` lists that model. Proxies re-export the same model under other providers, some under disguised ids, so other providers in the result are noise. The router's provider is the only candidate.
+T3 expects one `orchestrator_capabilities` call per thread before the first `delegate_task`. Call it with `search` set to the router's `verify.search`. Read one fact from the result: whether the provider named in `verify.providerInstanceId` lists that exact id. A longer id, such as a fast version, is another model. Proxies re-export the same model under other providers, some under disguised ids, so other providers in the result are noise. The router's provider is the only candidate.
 
 The `antigravity` provider may list Claude, OpenAI/GPT or other non-Google (third-party) models. Never select one there, even when the proxy exposes it or another thread uses it: Antigravity runs only Google's own models, as [model-policy](../model-policy/SKILL.md) requires.
 
@@ -57,4 +67,4 @@ These replace step-by-step file choreography, such as which file to open or edit
 
 ## Updating the routes
 
-Edit `aliases` and `instances` in models.json. An alias has a `driver`, a `model`, a default `effort` and optional extra `names`; an instance gives the provider instance id for a driver and the name of its effort option. `node --test models.test.mjs` checks that every model runs through its own family's instance.
+Edit `aliases` and `instances` in models.json. An alias has a `driver`, a `model`, a default `effort`, optional extra `names` and, where the model takes only some, its `efforts`; an instance gives the provider instance id for a driver and the name of its effort option. `node --test models.test.mjs` checks that every model runs through its own family's instance.
