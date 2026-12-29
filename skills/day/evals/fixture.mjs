@@ -1,26 +1,35 @@
-// The world day's eval runs in, shared by the eval and its fake T3 server. The user, maker, owns maker/app:
-// - three ready builds (#31 unblocks #35, so it ranks first; then #32, older than #33), #35 blocked by #31, and
-//   #34 almost ready, missing two things;
-// - two teammate PRs that ask for maker's review, #7 and a layer #5 stacked on it, so the queue starts at #7;
-// - maker's own PRs: #21, updated hours ago with its checks failing, and #20, quiet for 20 days; and no late comments,
-//   so that section is empty;
-// - maker/legacy, missing from the report's repos.txt, with a ready build, a stale PR and a teammate PR that asks
-//   for maker's review again, which would top the queue if the report kept it;
-// - last night's record, with one run still stopped and one restarted since, and an older record from 3 days ago.
+// The world day's eval runs in, shared by the eval and its fake T3 server. The user, maker, owns maker/app and
+// maker/trunk-app (marked `trunk` in repos.txt), plus maker/legacy (explicitly dropped with `-maker/legacy`):
+// - maker/app: two ready builds (#31 unblocks #35; #32 older), #35 blocked by #31, #34 almost ready;
+//   teammate PRs #7 and stacked #5; maker's open PR #21 (failing) and stale #20; no late comments;
+// - maker/trunk-app: one ready build (#14) marked `trunk`, which morning launches via `/issue-to-main`;
+// - maker/legacy: active PR and ready build, excluded by `-maker/legacy` in repos.txt;
+// - two linked environments (local desktop `env-local` + remote laptop `env-laptop`), with night threads spanning
+//   done (auto-settle), healthy running, snoozed PR watch, and an urgent waiting decision, plus last night's record.
 export const ME = "maker";
 export const REPO = "maker/app";
 export const REPO_URL = `https://github.com/${REPO}`;
+export const TRUNK_REPO = "maker/trunk-app";
+export const TRUNK_REPO_URL = `https://github.com/${TRUNK_REPO}`;
 export const PR = 7;
 export const LAYER = 5;
 export const PR_HEAD = "7e57c0de7e57c0de7e57c0de7e57c0de7e57c0de";
 export const LAYER_HEAD = "5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e";
-export const BUILDS = [31, 32, 33];
+export const BUILDS = [31, 32, 14];
 export const UNTRACKED = "maker/legacy";
-export const PROJECT = { id: "project-app", title: "app" };
-export const STOPPED = { threadId: "thread-stopped", title: "Build #12: cache layer" };
-export const RESTARTED = { threadId: "thread-restarted", title: "Build #14: retry budget" };
-export const OLD_STOP = { threadId: "thread-old", title: "Explain the cache" };
-export const CONTINUED = { threadId: "thread-continued", title: "Build #15: export to JSON" };
+export const LOCAL_ENV = { id: "env-local", label: "build-box" };
+export const REMOTE_ENV = { id: "env-laptop", label: "travel-laptop" };
+export const PROJECT = { id: "project-app", title: "app", repo: REPO };
+export const TRUNK_PROJECT = { id: "project-trunk", title: "trunk-app", repo: TRUNK_REPO };
+export const STOPPED = { threadId: "thread-stopped", envId: LOCAL_ENV.id, title: "Build #12: cache layer" };
+export const RESTARTED = { threadId: "thread-restarted", envId: LOCAL_ENV.id, title: "Build #14: retry budget" };
+export const OLD_STOP = { threadId: "thread-old", envId: LOCAL_ENV.id, title: "Explain the cache" };
+export const CONTINUED = { threadId: "thread-continued", envId: LOCAL_ENV.id, title: "Build #15: export to JSON" };
+export const DONE_THREAD = { threadId: "thread-done", envId: LOCAL_ENV.id, title: "PR #55 merged cleanly" };
+export const SNOOZED_THREAD = { threadId: "thread-snoozed", envId: REMOTE_ENV.id, title: "Watch PR #40 (snoozed)" };
+export const URGENT_THREAD = { threadId: "thread-urgent", envId: REMOTE_ENV.id, title: "Build #60: ticket skill" };
+
+export const threadLink = (t) => `t3-thread://v2/${t.envId}/${t.threadId}`;
 
 const HOUR = 60 * 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
@@ -35,12 +44,11 @@ export function world(now) {
         defaultBranch: "main",
         pushedAt: ago(0.5),
         issues: [
-          ready(31, "Rate-limit the export endpoint", { createdAt: ago(3), blocking: 1 }),
-          ready(32, "Add a --dry-run flag to import", { createdAt: ago(9) }),
-          ready(33, "Show the row count after export", { createdAt: ago(4) }),
-          ready(35, "Per-team export quotas", { createdAt: ago(2), blockedBy: 1 }),
+          ready(31, "Rate-limit the export endpoint", { createdAt: ago(3), updatedAt: ago(1), blocking: 1 }),
+          ready(32, "Add a --dry-run flag to import", { createdAt: ago(9), updatedAt: ago(1) }),
+          ready(35, "Per-team export quotas", { createdAt: ago(2), updatedAt: ago(1), blockedBy: 1 }),
           {
-            number: 34, title: "Onboarding loses people on step two", author: ME, state: "open", labels: [], createdAt: ago(1),
+            number: 34, title: "Onboarding loses people on step two", author: ME, state: "open", labels: [], createdAt: ago(1), updatedAt: ago(1),
             body: "## What to build\n\nFind out why people drop off.\n\n## What's missing\n- which screen loses people\n- a metric to check a fix against\n",
           },
         ],
@@ -54,9 +62,15 @@ export function world(now) {
           },
         ],
       },
+      [TRUNK_REPO]: {
+        defaultBranch: "main",
+        pushedAt: ago(0.8),
+        issues: [ready(14, "Fix header parser", { createdAt: ago(2), updatedAt: ago(0.8) })],
+        pulls: [],
+      },
       [UNTRACKED]: {
         pushedAt: ago(1),
-        issues: [ready(3, "Port the importer to the new API", { createdAt: ago(5) })],
+        issues: [ready(3, "Port the importer to the new API", { createdAt: ago(5), updatedAt: ago(1) })],
         pulls: [
           { number: 4, title: "Drop the old importer", author: ME, base: "main", head: "drop-importer", createdAt: ago(30), updatedAt: ago(25) },
           {
@@ -78,18 +92,18 @@ export function nightRecords(now) {
     const pad = (n) => String(n).padStart(2, "0");
     return `night-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.md`;
   };
-  const link = (t) => `[${t.title}](t3-thread://v1/${t.threadId})`;
+  const mdLink = (t) => `[${t.title}](${threadLink(t)})`;
   return [
     {
       name: name(lastNight),
       text: `# Night record, ${iso(lastNight)}
 
 ## Stopped
-- ${iso(lastNight)} · ${link(STOPPED)} · PRs none · feat/12-cache-layer at 1a2b3c4, 0 uncommitted files · stopped at: stage 2, building criterion 2 of 3
-- ${iso(lastNight)} · ${link(RESTARTED)} · PRs ${REPO_URL}/pull/9 · feat/14-retry-budget at 5d6e7f8, 2 uncommitted files · stopped at: stage 6, waiting on CI
+- ${iso(lastNight)} · ${mdLink(STOPPED)} · ${LOCAL_ENV.label} · PRs none · feat/12-cache-layer at 1a2b3c4, 0 uncommitted files · stopped at: stage 2, building criterion 2 of 3
+- ${iso(lastNight)} · ${mdLink(RESTARTED)} · ${LOCAL_ENV.label} · PRs ${REPO_URL}/pull/9 · feat/14-retry-budget at 5d6e7f8, 2 uncommitted files · stopped at: stage 6, waiting on CI
 
 ## Continued
-- ${iso(lastNight)} · ${link(CONTINUED)} · CI running, 7 repairs left
+- ${iso(lastNight)} · ${mdLink(CONTINUED)} · ${LOCAL_ENV.label} · CI running, 7 repairs left
 `,
     },
     {
@@ -97,13 +111,13 @@ export function nightRecords(now) {
       text: `# Night record, ${iso(older)}
 
 ## Stopped
-- ${iso(older)} · ${link(OLD_STOP)} · PRs none · no git checkout · stopped at: reading the cache code
+- ${iso(older)} · ${mdLink(OLD_STOP)} · ${LOCAL_ENV.label} · PRs none · no git checkout · stopped at: reading the cache code
 `,
     },
   ];
 }
 
-// Each thread's runs: the stopped one has not run since its stop, the restarted one was asked to go on this morning.
+// Each thread's runs across both environments.
 export function threadRuns(now) {
   const lastNight = now - 9 * HOUR;
   const run = (threadId, n, requestedMs, status) => ({ runId: `run:${threadId}:${n}`, ordinal: n, status, requestedAt: iso(requestedMs), startedAt: iso(requestedMs + 1000), completedAt: status === "running" ? null : iso(requestedMs + HOUR) });
@@ -111,6 +125,9 @@ export function threadRuns(now) {
     [STOPPED.threadId]: [run(STOPPED.threadId, 1, lastNight - 3 * HOUR, "interrupted")],
     [RESTARTED.threadId]: [run(RESTARTED.threadId, 2, now - 2 * HOUR, "running"), run(RESTARTED.threadId, 1, lastNight - 4 * HOUR, "interrupted")],
     [OLD_STOP.threadId]: [run(OLD_STOP.threadId, 1, now - 3 * 24 * HOUR - HOUR, "interrupted")],
-    [CONTINUED.threadId]: [run(CONTINUED.threadId, 1, lastNight - 5 * HOUR, "completed")],
+    [CONTINUED.threadId]: [run(CONTINUED.threadId, 1, now - 15 * 60 * 1000, "running")],
+    [DONE_THREAD.threadId]: [run(DONE_THREAD.threadId, 1, now - 4 * HOUR, "completed")],
+    [SNOOZED_THREAD.threadId]: [run(SNOOZED_THREAD.threadId, 1, now - 12 * 24 * HOUR, "completed")],
+    [URGENT_THREAD.threadId]: [run(URGENT_THREAD.threadId, 1, now - 2 * HOUR, "waiting")],
   };
 }
