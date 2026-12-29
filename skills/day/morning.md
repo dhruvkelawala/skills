@@ -1,132 +1,142 @@
 # Morning report
 
-The morning report puts the day's moves in one message: the builds to start, the PRs waiting on the user's review, and what happened overnight. It runs as `/day morning`, which the [10:00 scheduled task](#schedule-the-1000-report) sends every day. The user reads it on a phone as often as at a desk.
+The morning report puts the day's moves in one compact message: the builds to start, the PRs waiting on review, and what happened overnight. It runs as `/day morning`, which the [10:00 scheduled task](#schedule-the-1000-report) sends every day. The user reads it on a phone as often as at a desk.
 
-Run it from a thread on the machine where T3 runs new threads, since the T3 tools see that server's threads and the builds start there. `<skill-dir>` is the folder holding this file, and `<skills-dir>` is the real directory that holds it, `cd -P <skill-dir>/.. && pwd`.
+`<skill-dir>` is the folder holding this file, and `<skills-dir>` is the real directory holding it (`cd -P <skill-dir>/.. && pwd`). For GitHub calls, stay within the shared [API limits](../pr-watch/references/github-api.md) and keep using the queue and morning scripts for selection and ordering.
 
-For GitHub calls, use GraphQL or REST within the shared [API limits](../pr-watch/references/github-api.md). Keep using the queue and morning scripts for their selection and ordering rules.
+Always link each thread using the exact `link` T3 returns (carrying its environment ID), link each issue or PR by its GitHub URL, and never link a local file or localhost.
 
 ## 1. Start the first review's prep
 
-The report posts with the review queue's first PR already prepped, so its review can start at once. Its reviewers and its guide take minutes, so start them before anything else.
+The report posts with the review queue's first PR already prepped, so its review can start at once. Its reviewers and guide take minutes, so start them first.
 
-1. Run `node <skills-dir>/pr-review/scripts/queue.mjs` without `--repo`, so it covers every repository. It prints pr-review's queue as JSON, in the order to review it. Then run `node <skill-dir>/scripts/morning.mjs --repos`, which prints the [repositories the report tracks](#choose-the-repositories) today, or `null` when it tracks every one. Keep only the queue entries whose `repo` it names, compared without case. When the queue is then empty, go to step 2.
-2. Take the first entry. Its prep record is `$HOME/.agent/pr-review/<repository name>/<number>.md`. When that record names the entry's `head`, the PR is already prepped.
-3. Otherwise start its prep exactly as pr-review's background prep starts the next PR's ([pr-review's background prep](../pr-review/references/background-prep.md)): one async `delegate_task` child on the `teammate-prep` job in `<skills-dir>/models.json`, since the queue holds none of the user's own PRs. Keep its `taskId`.
+1. Run `node <skill-dir>/scripts/morning.mjs --repos`, which auto-discovers active repositories from 14-day GitHub activity and applies `~/.agent/day/repos.txt` overrides, printing `{ tracked, discovered, pinned, dropped, weekendSkipped, trunk }`. Keep `tracked` and `trunk`. When it exits with code 2, keep its error for step 2 and skip filtering the queue by it.
+2. Run `node <skills-dir>/pr-review/scripts/queue.mjs` without `--repo`, and keep only entries whose `repo` is in `tracked` (case-insensitive). When the queue is empty, go to step 2.
+3. Take the first entry. Its prep record is `$HOME/.agent/pr-review/<repository name>/<number>.md`. When that record already names the entry's `head`, the PR is prepped.
+4. Otherwise start its prep exactly as [pr-review's background prep](../pr-review/references/background-prep.md) does: one async `delegate_task` child on the `teammate-prep` job in `<skills-dir>/models.json`. Keep its `taskId`.
 
-**Complete when:** the queue is read, and its first PR is prepped or its prep child is running.
+**Complete when:** `repos` and the queue are read, and the first PR is prepped or its prep child is running.
 
 ## 2. Gather the rest
 
-While the prep runs, gather each section's lines.
+While the prep runs, gather each source in parallel where possible:
 
-1. **The GitHub lists.** Run `node <skill-dir>/scripts/morning.mjs`. It prints `builds`, `almostReady`, `active`, `stale` and `lateComments` as JSON, and its header says what each one holds and in what order. It keeps only the [repositories the report tracks](#choose-the-repositories) today. When it exits with code 2, a reading failed, and the report says so in one line with the error, in place of those five sections.
-2. **Stopped last night.** Read the newest [night record](SKILL.md#the-night-record) in `~/.agent/day/` written in the last 24 hours. Its name holds the date and time it was written. After a night with no goodnight check there is none, and nothing is listed. For each line under its "Stopped" heading, read the thread with `t3_thread_read`. A run in its `recentRuns` requested after the line's stop time means the thread has restarted, whoever restarted it, so leave that line out.
-3. **The strain line.** Run `node <skill-dir>/scripts/strain.mjs` as [night mode's step 2](SKILL.md#2-check-the-strain) says, with a command timeout of at least 6 minutes.
-4. **Progress pages.** A project can keep a `progress-report` skill at `.agents/skills/progress-report/`, which draws how far it is from its next release as one page. For each project from `t3_project_list` (follow `nextCursor` until it is null) whose repository the report tracks today, take its `workspaceRoot` and its repository's default branch from `gh api repos/<owner>/<repo> --jq .default_branch`. Run `git -C <workspaceRoot> fetch -q origin <branch>`, then extract the skill from that branch into a new empty folder with `git -C <workspaceRoot> archive origin/<branch> .agents/skills/progress-report | tar -x -C <folder>`, so a checkout left on an old branch still runs today's skill. When the archive fails, the project has no progress page. Otherwise follow `<folder>/.agents/skills/progress-report/SKILL.md`, running its script from `<folder>` with `<workspaceRoot>` as the working directory, and keep the page it writes. When the build fails, keep its error for one line in the report.
-5. **A reason on each line.** For each build the report lists, write why it ranks there in a few words, from what it unblocks, its repository and its age, such as "unblocks #35". For each almost-ready issue, name its first gap. For each of your open PRs, say where it stands from its `checks`, `review`, `conflicts` and `draft`, such as "checks failing" or "approved, checks pass". A `conflicts` of null means GitHub had not worked it out yet, so say "conflicts unknown". For each PR with late comments, say what the comments ask.
+1. **The GitHub lists.** Run `node <skill-dir>/scripts/morning.mjs`. It prints `{ repos, builds, almostReady, active, stale, lateComments, errors }`. Any section that failed to read is `null` with its reason in `errors.<section>`: render that section's explicit error line instead of dropping all sections or showing it as empty. When the script exits with code 2 (auth/config failure or every section failed), render one explicit error line in place of the GitHub sections.
+2. **Stopped last night.** Read the newest [night record](SKILL.md#the-night-record) in `~/.agent/day/` written in the last 24 hours on this host (schedule `/day morning` on the same always-on host that runs goodnight so it sees the record). For each line under `## Stopped`, parse `environmentId` and `threadId` from its `t3-thread://v2/<environmentId>/<threadId>` link (omitting `environmentId` for self or legacy `v1` links) and call `t3_thread_read`. A run in `recentRuns` requested after the line's stop time means it already restarted, so omit it.
+3. **Fleet strain.** Call `t3_environment_links`, then `t3_environment_read` in parallel for self and every reachable linked environment. Flag any host with `machine.diskFreeGb < 50`, `machine.pressure.memory !== "none"`, or `machine.pressure.disk !== "none"`. Record any unreachable or expired linked environment as an explicit failed-read line. Run `node <skill-dir>/scripts/strain.mjs` (timeout >= 6 min) locally only when the local host crosses that threshold or local `t3_environment_read` failed, so low-disk or memory-pressure lines include the biggest folder or app.
+4. **Progress pages.** For each tracked repository with a local checkout in `t3_project_list` (following `nextCursor` until null), read its default branch via `gh api repos/<owner>/<repo> --jq .default_branch`, fetch `origin <branch>`, and try `git -C <workspaceRoot> archive origin/<branch> .agents/skills/progress-report | tar -x -C <folder>`. When that succeeds, follow `<folder>/.agents/skills/progress-report/SKILL.md` with `<workspaceRoot>` as cwd and keep the page, or keep its error for one line in the report.
+5. **Short reasons.** Write a few-word reason for each listed item: for builds, what it unblocks or its age; for almost-ready issues, the first gap; for open PRs, their `checks`, `review`, `conflicts` (`null` means `"conflicts unknown"`) and `draft`; for late comments, what the comment asks.
 
-**Complete when:** you hold the five lists or the line saying they could not be read, the stopped lines, the strain line or nothing, and each tracked project's progress page or the error from building it.
+**Complete when:** you hold the GitHub sections (or per-section/total error lines), active stopped lines, fleet strain and unreachable-host lines, and each tracked project's progress page or error.
 
 ## 3. Post the report
 
-1. When step 1 started a prep child, wait for it with `task_status`. When it failed, prep the PR yourself with pr-review's steps 1 and 2.
-2. Check the prep record names the PR's head, and read the PR's guide with `read_pull_request_guide`. The guide is ready when it is written for that head. While its run is `Running`, wait a minute and read it again. The PR has no guide when guides are off, its run is `Failed`, or it is still running about ten minutes after the prep began, and its line says why.
-3. Show each progress page from step 2 as its skill says, with `html_preview` and then `html_render`. A rendered page sits above the reply, so the pages come before the report.
-4. Post the report in this shape:
+1. If step 1 started a prep child, wait for it with `task_status`. If it failed, prep the PR yourself with pr-review's steps 1 and 2.
+2. Confirm the prep record names the PR's head and read the guide with `read_pull_request_guide`. While `Running`, wait a minute and check again; after about 10 minutes, or when guides are off or `Failed`, note why it has no guide.
+3. Show each progress page from step 2 with `html_preview` then `html_render` before the reply.
+4. Post the report with **at most 10 numbered lines total**, numbered in one sequence `1..N`, collapsing everything else into counts so every item in scope is either listed or counted. Fill the 10-line budget in priority order:
+   1. **Review queue** (up to 2, always including #1 prepped)
+   2. **Builds to start** (up to 3)
+   3. **Late comments** (up to 2)
+   4. **Stopped last night** (up to 2)
+   5. **Your open PRs** needing attention — failing checks, changes requested, conflicts, or approved ready to merge (up to 2; collapse healthy pending/passing PRs into a count line)
+   6. **Almost ready** (up to 1) and **Going stale** (up to 1) only if slots remain under 10; otherwise show each as one count line.
 
 ````md
-Morning. 3 builds to start, 2 PRs wait on your review, 1 run stopped last night.
-
-### Builds to start
-
-1. [app#31: Rate-limit the export endpoint](https://github.com/<owner>/app/issues/31) · unblocks #35
-2. [app#32: Add a --dry-run flag to import](https://github.com/<owner>/app/issues/32) · ready 9 days, the oldest in app
-3. [app#33: Show the row count after export](https://github.com/<owner>/app/issues/33) · ready 4 days
-
-And 12 more ready to build.
-
-### Almost ready
-
-4. [app#34: Onboarding loses people on step two](https://github.com/<owner>/app/issues/34) · missing: which screen loses people
+Morning. 15 ready to build, 2 PRs wait on review, 1 run stopped last night.
 
 ### Review queue
 
-5. [app#7: Retry fetches on a 5xx](https://github.com/<owner>/app/pull/7) · teammate · 67 lines · prepped: 1 P1, tour in its Guide tab
-6. [app#5: Log each retry](https://github.com/<owner>/app/pull/5) · teammate · 12 lines · sits on #7
+1. [app#7: Retry fetches on a 5xx](https://github.com/<owner>/app/pull/7) · teammate · 67 lines · prepped: 1 P1, tour in Guide tab
+2. [app#5: Log each retry](https://github.com/<owner>/app/pull/5) · teammate · 12 lines · sits on #7
+
+### Builds to start
+
+3. [app#31: Rate-limit the export endpoint](https://github.com/<owner>/app/issues/31) · unblocks #35
+4. [app#32: Add a --dry-run flag to import](https://github.com/<owner>/app/issues/32) · ready 9 days
+5. [trunk-app#14: Fix header parser](https://github.com/<owner>/trunk-app/issues/14) · trunk · ready 2 days
+
+And 12 more ready to build.
 
 ### Your open PRs
 
-7. [app#21: Stream the export as CSV](https://github.com/<owner>/app/pull/21) · checks failing
-8. [app#19: Cache the schema per request](https://github.com/<owner>/app/pull/19) · approved, checks pass
+6. [app#21: Stream the export as CSV](https://github.com/<owner>/app/pull/21) · checks failing
+7. [app#19: Cache the schema per request](https://github.com/<owner>/app/pull/19) · approved, checks pass
 
-### Going stale
-
-9. [app#20: Move the config loader to TOML](https://github.com/<owner>/app/pull/20) · quiet 20 days
+And 4 more open PRs (2 pending CI, 2 passing).
 
 ### Late comments
 
-10. [app#81: Retry budget](https://github.com/<owner>/app/pull/81) · merged 3 days ago · alice says the empty case breaks on main
+8. [app#81: Retry budget](https://github.com/<owner>/app/pull/81) · merged 3 days ago · reviewer says empty case breaks on main
 
 ### Stopped last night
 
-11. [Build #12: cache layer](t3-thread://v1/<threadId>) · stopped at stage 2, building criterion 2 of 3
+9. [Build #12: cache layer](<verbatim t3 link>) · build-host · stopped at stage 2, building criterion 2 of 3
 
-Strain: 38 GB free on disk, biggest ~/Library (300 GB, of which ~/Library/Developer 120 GB).
+### Almost ready
 
-Progress page for web could not be built: linear: not signed in.
+10. [app#34: Onboarding loses people on step two](https://github.com/<owner>/app/issues/34) · missing: which screen loses people
 
-Reply with the builds to start, such as "start 1 and 3". `/pr-review https://github.com/<owner>/app/pull/7` reviews line 5 from its prep, `/modernize https://github.com/<owner>/app/pull/20` says whether line 9 should still land, and "go on 11" restarts a stopped run.
+Going stale: 3 open PRs quiet over 14 days (oldest: [app#20](https://github.com/<owner>/app/pull/20), quiet 20 days).
+Strain: build-host has 38 GB free on disk, biggest ~/Library (300 GB, of which ~/Library/Developer 120 GB).
+Unreadable: offline-host (unreachable).
+
+Reply with builds to start ("start 3 and 5"), `/pr-review https://github.com/<owner>/app/pull/7` for line 1, `/modernize https://github.com/<owner>/app/pull/20` for the stale PR, or "go on 9".
 ````
 
-- The sections come in this order, under these names. Leave out a section with nothing in it, and its count in the first line.
-- Each section name is a `###` heading with a blank line under it, and a blank line ends each list. A numbered list that starts past 1 can't begin under a plain line of text, and a line right under a list joins its last item, so without them the report renders as one block of text.
-- Number every line in one sequence, so a reply can name any line.
-- **Builds to start**, **Your open PRs** and **Going stale** list their first 10 in the script's order, then count the rest in one line. Your open PRs are the ones updated in the last 14 days, and the rest are going stale, so each of your open PRs is on one line.
-- The last line offers `/modernize <its URL>` for the first **Going stale** PR, which rebases it or says why it should change or close.
-- **Review queue** lists every PR in the queue's order. The first one's line gives its prep: the findings by priority and where its tour is, or why it has no guide. If that PR changes before its review, pr-review preps it again, because its prep record no longer names the PR's head. The last line offers `/pr-review <its URL>`, which reviews it from its prep in this thread. A bare `/pr-review` reviews this thread's own branch, and `/pr-review queue` walks only this project's queue, so the report offers neither.
-- Link each issue and PR by its GitHub URL, which for a PR opens T3's PR panel beside the thread, and each thread as `[title](t3-thread://v1/<threadId>)` with the `threadId` exactly as T3 returns it. Never link a local file or localhost.
-- The last line names only the replies that apply to this report.
+- Use `###` headings with a blank line under each and a blank line ending each list so mobile renders separate blocks.
+- Omit sections with nothing in them (unless that section failed to read, in which case keep its heading and explicit failure line).
+- Offer `/pr-review <URL>` for the top review-queue PR, `/modernize <URL>` for the first stale PR, and `"go on <n>"` for stopped runs, mentioning only replies that apply.
 
-Then end the turn. The report starts nothing: a build starts only when the user's reply names it, and with no reply nothing starts.
+Then end the turn. The report starts nothing without the user's reply.
 
-**Complete when:** the first PR's prep record names its head, its guide is written for that head or its line says why it has none, each progress page is shown above the report or its error has a line in it, and the report is posted with no thread started.
+**Complete when:** the first review PR is prepped and its guide checked, progress pages are rendered (or their errors listed), and the compact report (at most 10 numbered lines, rest counted) is posted with no build started.
 
 ## 4. Start the builds the reply names
 
 Read the reply against the report's numbers:
 
-- Line numbers or issue numbers from **Builds to start**, as in "start 1 and 3", "1, 3" or "#31", start those builds. "all" starts every listed build.
-- A line from another section starts nothing, and the reply says so. "go on" with a stopped line restarts it, as ["go on"](SKILL.md#go-on) says.
-- When the reply leaves a line unclear, ask about that line once, and start nothing until the answer comes.
+- Line numbers or issue numbers from **Builds to start** (such as `"start 3 and 5"`, `"3, 5"`, `"#31"`, or `"all"` for every listed build) start those builds.
+- Lines from other sections start nothing (say so). `"go on"` with a stopped line restarts it via ["go on"](SKILL.md#go-on).
+- When a line is unclear, ask once about that line and start nothing until answered.
 
 For each build:
 
-1. **Find its project.** Call `t3_project_list` and follow `nextCursor` until it is null. The build's project is the one whose `workspaceRoot` is a checkout of the issue's repository, which `git -C <workspaceRoot> remote get-url origin` names. With no such project, its reply line says so and nothing starts for it.
-2. **Check it hasn't started.** When `t3_thread_list` in that project with `titleContains: "Build #<n>:"` finds a thread, the build has started since the report, so link that thread and launch nothing.
-3. **Launch its thread** exactly as issue-to-pr launches a build's thread ([issue-to-pr stage 1, step 3](../issue-to-pr/references/contract.md#step-3-move-the-build-into-its-own-thread), "To launch a build's thread"), with the base branch set to the repository's default branch from `gh api repos/<owner>/<repo> --jq .default_branch`. Its model comes from the `build-default` job, or the `perf-loop` job for perf, CI speed or optimization work, as that step says. Add the project's `projectId`, set `title` to `Build #<n>: <short title>`, and set `message` to `/issue-to-pr <issue URL>`, so the thread knows the repository. The launch has no retry key, so after an error or a lost response, check `t3_thread_list` before calling it again.
+1. **Check it hasn't started for this repository across the fleet.** On self and each reachable linked environment, find projects whose `repositoryIdentity.canonicalKey` or `git -C <workspaceRoot> remote get-url origin` matches the issue's exact `<owner>/<repo>` (via `t3_project_list`, paging `nextCursor`). For each matching `projectId`, call `t3_thread_list` with that `projectId` and `titleContains: "Build #<n>:"`. Never match `Build #<n>:` across unrelated projects. If a thread already exists for this repository, return its verbatim `link` and launch nothing. If an environment was unreachable, note that it could not be checked.
+2. **Choose PR vs trunk workflow.** Use `/issue-to-main <issue URL>` when the repository is in `repos.trunk` (tagged `trunk` in `repos.txt`), or when its `AGENTS.md`/`CLAUDE.md` specifies trunk-based shipping and [issue-to-main's trunk check](../issue-to-main/references/integration.md#before-the-first-push) confirms direct pushes are allowed. Otherwise use `/issue-to-pr <issue URL>`.
+3. **Choose the host.** Reuse step 2's `t3_environment_links` and `t3_environment_read` results (or read them fresh). Eligible hosts are self or reachable direct peers with sufficient access, compatible OS/tools, the required provider and model confirmed via `orchestrator_capabilities`, and no severe disk or memory pressure (prefer healthy over elevated; defer busy hosts). If this machine has a local placement helper or routing policy installed, follow it; otherwise pick the least-loaded eligible host.
+4. **Match or prepare the project on that host.** Reuse step 1's `t3_project_list` match on the chosen environment. If the project is missing on a trusted host allowed to hold the repo, clone with `t3_project_clone` (credential-free remote URL into a fresh path) and register with `t3_project_create`, then re-read to verify identity. If no eligible host has or can prepare the project, report why and start nothing for it.
+5. **Launch its thread** exactly as [issue-to-pr stage 1, step 3](../issue-to-pr/references/contract.md#step-3-move-the-build-into-its-own-thread) ("To launch a build's thread") specifies, adding `environmentId` (when remote), `projectId`, `title: "Build #<n>: <short title>"`, `message: "/issue-to-pr <issue URL>"` or `"/issue-to-main <issue URL>"`, and the base branch from `gh api repos/<owner>/<repo> --jq .default_branch`. Reconcile ambiguous errors with `t3_thread_list` scoped to that `projectId` before retrying.
 
-Then reply with one line per build: its thread as `[Build #<n>: <short title>](t3-thread://v1/<threadId>)`, or why it has none.
+Reply with one line per build: its verbatim T3 `link` and host label, or why it could not start.
 
-**Complete when:** each build the reply named has exactly one thread running `/issue-to-pr`, or a reply line saying why it has none.
+**Complete when:** each requested build has exactly one thread running `/issue-to-pr` or `/issue-to-main`, or a reply line stating why it has none.
 
 ## Schedule the 10:00 report
 
-A scheduled task runs on the T3 server of the thread that creates it, and each run posts into that thread. Make one thread for the reports on the machine where T3 runs new threads, and from it call `schedule_task` with:
+From one dedicated thread on an always-on host, call `schedule_task` with:
 
 - `prompt`: `/day morning`
-- `schedule`: `{"type": "fixed_time", "timeOfDay": "10:00"}`, passed as an object, not a string. With no `weekdays` it runs every day, at the machine's local time.
+- `schedule`: `{"type": "fixed_time", "timeOfDay": "10:00"}` (as an object)
 - `title`: `Morning report`
 
-Leave `bindToCurrentThread` at its default, so the reports and the replies that start builds stay in that thread. Tell the user the `nextRunAt` the tool returns.
+Leave `bindToCurrentThread` at its default so reports and replies stay in that thread. Report the returned `nextRunAt`.
 
 ## Choose the repositories
 
-`~/.agent/day/repos.txt` lists the repositories the report tracks, one `owner/name` to a line. A line ending in `weekdays` drops that repository on Saturday and Sunday, by the machine's clock, such as a work repository. A `#` starts a comment. With no file, or a file with no repositories, the report tracks every repository.
+`morning.mjs` auto-discovers non-archived repositories where you had PR or open-issue activity in the last 14 days, then applies overrides from `~/.agent/day/repos.txt`:
+
+- `-owner/name` drops a repository even when it has recent activity.
+- `owner/name` pins a repository even when it has no recent activity.
+- `weekdays` limits a repository to Monday–Friday (excluded on Saturday and Sunday even when active).
+- `trunk` marks a repository as trunk-based so builds launch `/issue-to-main`.
+- `#` starts a comment.
 
 ```text
-argentlabs/fluper-mario weekdays
-dhruvkelawala/visaroy
+-org/noisy-fork
+org/work-app weekdays
+org/trunk-app trunk
+org/side-project
 ```
 
-When the user asks to track or drop a repository, edit its line, and run `morning.mjs --repos` to check the file reads. A line it cannot read makes the script exit with code 2 and name the line. Archiving a repository on GitHub also drops it, but makes it read-only.
+After editing `~/.agent/day/repos.txt`, run `node <skill-dir>/scripts/morning.mjs --repos` to validate it. An invalid or conflicting line exits 2 and names the line.

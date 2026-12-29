@@ -16,7 +16,7 @@ const hoursAfter = (iso, hours) => new Date(Date.parse(iso) + hours * 60 * 60 * 
 // Runs the morning script against a GitHub world served by the fake gh on PATH, with HOME holding the
 // issue-to-pr run records this machine has and the report's repos.txt. With `at`, the script's clock reads that
 // moment, in UTC.
-function run(t, world, { runRecords = [], repos, at, args = [] } = {}) {
+function run(t, world, { runRecords = [], mainRunRecords = [], repos, at, args = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "day-morning-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "world.json"), JSON.stringify(world));
@@ -26,6 +26,10 @@ function run(t, world, { runRecords = [], repos, at, args = [] } = {}) {
   for (const record of runRecords) {
     mkdirSync(join(dir, "home", ".agent", "issue-to-pr", record.split("/")[0]), { recursive: true });
     writeFileSync(join(dir, "home", ".agent", "issue-to-pr", `${record}.md`), "stage: implemented\n");
+  }
+  for (const record of mainRunRecords) {
+    mkdirSync(join(dir, "home", ".agent", "issue-to-main", record), { recursive: true });
+    writeFileSync(join(dir, "home", ".agent", "issue-to-main", record, "record.md"), "stage: watching\n");
   }
   if (repos !== undefined) {
     mkdirSync(join(dir, "home", ".agent", "day"), { recursive: true });
@@ -68,6 +72,7 @@ test("builds to start are ready, unblocked, unstarted issues in your repos or in
           ready(3, { blockedBy: 1 }),
           ready(4),
           ready(5),
+          ready(15),
           ready(6, { state: "closed" }),
           issue(7),
           ready(8, { author: "outsider", createdAt: d30 }),
@@ -80,7 +85,7 @@ test("builds to start are ready, unblocked, unstarted issues in your repos or in
       },
       "maker/old": { archived: true, issues: [ready(9)] },
     },
-  }, { runRecords: ["app/5"] });
+  }, { runRecords: ["app/5"], mainRunRecords: ["app/15"] });
   assert.deepEqual(builds, [
     { repo: "maker/app", number: 2, url: "https://github.com/maker/app/issues/2", title: "issue 2", blocking: 2, createdAt: d2 },
     { repo: "team/svc", number: 40, url: "https://github.com/team/svc/issues/40", title: "issue 40", blocking: 0, createdAt: d5 },
@@ -96,13 +101,13 @@ test("almost ready lists open unlabelled issues with ticket's What's missing sec
     repos: {
       "maker/app": {
         issues: [
-          issue(10, { body: missing }),
-          issue(11, { body: "A test is missing for the empty case." }),
-          ready(12, { body: missing }),
-          issue(13, { body: missing, state: "closed" }),
+          issue(10, { body: missing, updatedAt: daysAgo(2) }),
+          issue(11, { body: "A test is missing for the empty case.", updatedAt: daysAgo(2) }),
+          ready(12, { body: missing, updatedAt: daysAgo(2) }),
+          issue(13, { body: missing, state: "closed", updatedAt: daysAgo(2) }),
         ],
       },
-      "maker/old": { archived: true, issues: [issue(14, { body: missing })] },
+      "maker/old": { archived: true, issues: [issue(14, { body: missing, updatedAt: daysAgo(2) })] },
     },
   });
   assert.deepEqual(almostReady, [
@@ -182,43 +187,95 @@ test("your open PRs are the ones updated in the last 14 days, updated last first
   ]);
 });
 
-test("when repos.txt names repositories, every list holds only theirs", (t) => {
+test("auto-discovery tracks 14-day active repos and applies repos.txt drops, pins, and trunk tags across every list and --repos", (t) => {
   const missing = "## What's missing\n- which screen loses people\n";
   const merged = daysAgo(2);
-  const repo = (name) => ({
-    issues: [ready(1), issue(2, { body: missing })],
+  const activeRepo = (name) => ({
+    pushedAt: daysAgo(1),
+    issues: [ready(1, { updatedAt: daysAgo(2) }), issue(2, { body: missing, updatedAt: daysAgo(2) })],
     pulls: [
       pull(3, { updatedAt: daysAgo(1) }),
       pull(4, { updatedAt: daysAgo(20) }),
       pull(5, { state: "merged", mergedAt: merged, updatedAt: hoursAfter(merged, 1), comments: [{ author: "alice", at: hoursAfter(merged, 1), body: `${name} breaks.` }] }),
     ],
   });
-  const world = { me: "maker", repos: { "maker/app": repo("app"), "maker/web": repo("web"), "maker/dropped": repo("dropped") } };
-  const lists = morning(t, world, { repos: "# what the report tracks\nMaker/App\n\nmaker/web   # the site\n" });
-  for (const [name, items] of Object.entries(lists)) assert.deepEqual(items.map((i) => i.repo), ["maker/app", "maker/web"], `${name} lists ${items.map((i) => i.repo)}`);
+  const dormantRepo = () => ({
+    pushedAt: daysAgo(30),
+    issues: [ready(1, { createdAt: daysAgo(30), updatedAt: daysAgo(30) })],
+    pulls: [pull(4, { createdAt: daysAgo(30), updatedAt: daysAgo(25) })],
+  });
+  const world = {
+    me: "maker",
+    repos: {
+      "maker/app": activeRepo("app"),
+      "maker/dropped": activeRepo("dropped"),
+      "maker/dormant": dormantRepo(),
+      "maker/pinned-trunk": dormantRepo(),
+      "team/review-only": {
+        pushedAt: daysAgo(1),
+        pulls: [pull(9, { author: "teammate", requested: true, createdAt: daysAgo(20), updatedAt: daysAgo(20) })],
+      },
+    },
+  };
+  const reposTxt = "# overrides\n-Maker/Dropped\nmaker/pinned-trunk trunk   # direct pushes\n";
+  const report = morning(t, world, { repos: reposTxt });
+  assert.deepEqual(report.repos, {
+    tracked: ["maker/app", "maker/pinned-trunk", "team/review-only"],
+    discovered: ["maker/app", "maker/dropped", "team/review-only"],
+    pinned: ["maker/pinned-trunk"],
+    dropped: ["Maker/Dropped"],
+    weekendSkipped: [],
+    trunk: ["maker/pinned-trunk"],
+  });
+  assert.deepEqual(morning(t, world, { repos: reposTxt, args: ["--repos"] }), report.repos);
+  assert.deepEqual(report.builds.map((i) => i.repo).sort(), ["maker/app", "maker/pinned-trunk"]);
+  assert.deepEqual(report.almostReady.map((i) => i.repo), ["maker/app"]);
+  assert.deepEqual(report.active.map((i) => i.repo), ["maker/app"]);
+  assert.deepEqual(report.stale.map((i) => i.repo).sort(), ["maker/app", "maker/pinned-trunk"]);
+  assert.deepEqual(report.lateComments.map((i) => i.repo), ["maker/app"]);
 });
 
-// The report filters pr-review's queue by --repos, so it must print the same repositories the lists keep.
-test("a repository marked weekdays counts Monday to Friday and is left out on Saturday and Sunday", (t) => {
-  const world = { me: "maker", repos: { "maker/work": { issues: [ready(1)] }, "maker/side": { issues: [ready(2)] } } };
-  const repos = "maker/work weekdays\nmaker/side\n";
-  for (const [at, kept] of [
-    ["2026-10-30T23:30:00Z", ["maker/work", "maker/side"]],
-    ["2026-10-31T10:00:00Z", ["maker/side"]],
-    ["2026-11-01T23:30:00Z", ["maker/side"]],
-    ["2026-11-02T00:30:00Z", ["maker/work", "maker/side"]],
+// The report filters pr-review's queue by --repos, so an active weekdays repo must be excluded on Sat/Sun everywhere.
+test("a repository marked weekdays counts Monday to Friday and is excluded on Saturday and Sunday even when active", (t) => {
+  const world = {
+    me: "maker",
+    repos: {
+      "maker/work": { pushedAt: daysAgo(1), issues: [ready(1, { updatedAt: daysAgo(1) })], pulls: [pull(10, { updatedAt: daysAgo(1) })] },
+      "maker/side": { pushedAt: daysAgo(1), issues: [ready(2, { updatedAt: daysAgo(1) })], pulls: [pull(11, { updatedAt: daysAgo(1) })] },
+    },
+  };
+  const repos = "maker/work weekdays trunk\nmaker/side\n";
+  for (const [at, kept, skipped, trunk] of [
+    ["2026-10-30T23:30:00Z", ["maker/side", "maker/work"], [], ["maker/work"]],
+    ["2026-10-31T10:00:00Z", ["maker/side"], ["maker/work"], []],
+    ["2026-11-01T23:30:00Z", ["maker/side"], ["maker/work"], []],
+    ["2026-11-02T00:30:00Z", ["maker/side", "maker/work"], [], ["maker/work"]],
   ]) {
-    assert.deepEqual(morning(t, world, { repos, at }).builds.map((b) => b.repo).sort(), [...kept].sort(), `builds at ${at}`);
-    assert.deepEqual(morning(t, world, { repos, at, args: ["--repos"] }), kept, `--repos at ${at}`);
+    const out = morning(t, world, { repos, at });
+    assert.deepEqual(out.builds.map((b) => b.repo).sort(), kept, `builds at ${at}`);
+    const meta = morning(t, world, { repos, at, args: ["--repos"] });
+    assert.deepEqual([...meta.tracked].sort(), kept, `--repos tracked at ${at}`);
+    assert.deepEqual(meta.weekendSkipped, skipped, `--repos weekendSkipped at ${at}`);
+    assert.deepEqual(meta.trunk, trunk, `--repos trunk at ${at}`);
   }
-  assert.equal(morning(t, world, { args: ["--repos"] }), null, "--repos with no repos.txt");
+  const noFile = morning(t, world, { args: ["--repos"] });
+  assert.deepEqual([...noFile.tracked].sort(), ["maker/side", "maker/work"], "--repos discovers active repos with no repos.txt");
 });
 
-test("a repos.txt line that is not owner/name, optionally followed by weekdays, exits 2 and names the line", (t) => {
-  const result = run(t, { me: "maker", repos: {} }, { repos: "maker/app weekday\n" });
-  assert.equal(result.status, 2, result.stdout);
-  assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^morning: .*repos\.txt: "maker\/app weekday" is not owner\/name/m);
+test("malformed or conflicting repos.txt lines exit 2 and name the offending line", (t) => {
+  for (const [name, bad, expected] of [
+    ["unknown flag", "maker/app weekday\n", "maker/app weekday"],
+    ["flag on drop line", "-maker/app weekdays\n", "-maker/app weekdays"],
+    ["duplicate flag", "maker/app trunk trunk\n", "maker/app trunk trunk"],
+    ["conflicting drop and pin", "maker/app\n-Maker/App\n", "-Maker/App"],
+    ["invalid slug", "just-a-name\n", "just-a-name"],
+  ]) {
+    const result = run(t, { me: "maker", repos: {} }, { repos: bad });
+    assert.equal(result.status, 2, `${name}: ${result.stdout}`);
+    assert.equal(result.stdout, "", name);
+    assert.match(result.stderr, /^morning: .*repos\.txt:/m, name);
+    assert.ok(result.stderr.includes(`"${expected}"`), `${name}: stderr did not name "${expected}": ${result.stderr}`);
+  }
 });
 
 test("late comments are what people and review bots wrote on your PRs after they merged in the last 7 days, newest first", (t) => {
@@ -268,10 +325,57 @@ test("late comments are what people and review bots wrote on your PRs after they
   ]);
 });
 
-// The report puts one line with the error in place of the four lists, so a failed read must not look like empty ones.
-test("a GitHub read that fails exits 2 with the error and prints no lists", (t) => {
-  const result = run(t, { me: "maker", repos: { "maker/app": { gone: true, issues: [ready(1)] } } });
-  assert.equal(result.status, 2, result.stdout);
-  assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^morning: .*HTTP 404/m);
+// One failed section must report null plus errors.<section> instead of hiding readable sections or looking empty.
+test("a failed section reports null with errors.<section> while keeping readable sections", (t) => {
+  const missing = "## What's missing\n- which screen loses people\n";
+  const result = run(t, {
+    me: "maker",
+    repos: {
+      "maker/app": {
+        pushedAt: daysAgo(1),
+        issues: [issue(10, { body: missing, updatedAt: daysAgo(1) })],
+        pulls: [pull(20, { updatedAt: daysAgo(1) })],
+      },
+      "maker/gone": {
+        gone: true,
+        issues: [ready(1, { updatedAt: daysAgo(1) })],
+      },
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const out = JSON.parse(result.stdout);
+  assert.equal(out.builds, null);
+  assert.match(out.errors.builds, /HTTP 404/);
+  assert.deepEqual(out.almostReady.map((i) => i.number), [10]);
+  assert.deepEqual(out.active.map((p) => p.number), [20]);
+  assert.deepEqual(out.stale, []);
+  assert.deepEqual(out.lateComments, []);
+  assert.equal(out.errors.almostReady, undefined);
+});
+
+test("when every section fails or GitHub cannot be read, morning.mjs exits 2 with a single-line error and prints no lists", (t) => {
+  for (const [name, scriptBody, pattern] of [
+    ["auth failure", "echo 'gh: connection refused' >&2\nexit 1", /connection refused/],
+    [
+      "all sections fail after discovery",
+      'case "$*" in\n' +
+        '  "api user --jq .login") echo "maker"; exit 0;;\n' +
+        '  *"updated%3A%3E%3D"*|*"review-requested%3A"*) echo \'[{"items":[]}]\'; exit 0;;\n' +
+        '  *) printf "gh: secondary rate limit\\nretry later\\n" >&2; exit 1;;\n' +
+        "esac",
+      /secondary rate limit/,
+    ],
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), "day-morning-fail-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, "bin"));
+    writeFileSync(join(dir, "bin", "gh"), `#!/bin/sh\n${scriptBody}\n`);
+    chmodSync(join(dir, "bin", "gh"), 0o755);
+    const env = { ...process.env, HOME: join(dir, "home"), PATH: `${join(dir, "bin")}:${process.env.PATH}` };
+    const result = spawnSync(process.execPath, [morningPath], { encoding: "utf8", env });
+    assert.equal(result.status, 2, `${name}: ${result.stdout}`);
+    assert.equal(result.stdout, "", name);
+    assert.match(result.stderr, pattern, name);
+    assert.equal(result.stderr.trim().split("\n").length, 1, `${name}: stderr was multi-line: ${result.stderr}`);
+  }
 });

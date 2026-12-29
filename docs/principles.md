@@ -83,38 +83,42 @@ Whether invoked in a T3 orchestrator thread or via OpenBot, plain "goodnight" ma
 - It settles: plain "goodnight" checks linked machines by default rather than scoping to the current project.
 - Status: agreed, 29 December 2026, owner decision on #232 (supersedes the 29 October 2026 single-project default from [#143](https://github.com/dhruvkelawala/skills/pull/143)).
 
-### The morning report tracks only the repositories you name
+### The morning report auto-discovers active repositories with `repos.txt` overrides
 
-- Cost: a new repository is missing until someone adds it.
-- It settles: a dropped project had added 15 builds and 6 stale PRs to the report.
-- Status: agreed, 27 October 2026, [#132](https://github.com/dhruvkelawala/skills/pull/132), which the owner asked for and merged. Questioned by #232, see [Open conflicts](#open-conflicts).
+Active repositories are discovered from 14-day GitHub activity, and `~/.agent/day/repos.txt` applies overrides: `-owner/name` drops a repository, `owner/name` pins it, `weekdays` skips it on Saturday and Sunday, and `trunk` dispatches `/issue-to-main` instead of `/issue-to-pr`.
 
-### Machine strain is mentioned only under 50 GB free or at memory warning
+- Cost: a newly active repository shows up automatically until explicitly dropped with `-owner/name`.
+- It settles: manual `repos.txt` drift stops hiding active projects while keeping the ability to drop noisy projects and silence weekday-only work repos on weekends.
+- Status: agreed, 29 December 2026, owner decision on [#232](https://github.com/dhruvkelawala/skills/issues/232) (supersedes the October [#132](https://github.com/dhruvkelawala/skills/pull/132) strict allowlist).
 
-- Cost: a disk that is filling up goes unmentioned until it crosses the line.
-- Status: agreed, October 2026, [#72](https://github.com/dhruvkelawala/skills/issues/72) and [#73](https://github.com/dhruvkelawala/skills/issues/73). They cover one machine. Which machines to check is open in #232.
+### Fleet strain checks every reachable linked host and names local detail when strained
+
+Read `t3_environment_read` across self and every reachable linked environment, flagging hosts under 50 GB free or with memory or disk pressure, and listing unreachable hosts explicitly. Run local `strain.mjs` detail only when the local host crosses the threshold or cannot be read through T3.
+
+- Cost: a disk that is filling up goes unmentioned until it crosses 50 GB, and remote hosts report summary metrics without a full remote folder scan.
+- It settles: strain covers the whole linked fleet instead of one local host, without running slow folder scans on healthy disks.
+- Status: agreed, 29 December 2026, owner decision on [#232](https://github.com/dhruvkelawala/skills/issues/232) (extends October [#72](https://github.com/dhruvkelawala/skills/issues/72) and [#73](https://github.com/dhruvkelawala/skills/issues/73) to the multi-host fleet).
 
 ### List what needs you, and count what is healthy
 
+Goodnight auto-settles clearly done threads, collapses healthy runs and snoozed or parked watches into counts, and numbers only exceptions that need a call. The morning report caps numbered lines at 10 and counts the rest.
+
 - Cost: a run wrongly judged healthy is hidden inside a number.
-- It settles: a snoozed PR watch is counted, not listed beside live builds.
-- Status: proposed. Source: problem 3 of [#232](https://github.com/dhruvkelawala/skills/issues/232).
+- It settles: snoozed PR watches and passive scheduled threads stay in counts, not listed beside live exceptions, and morning reports stay readable on a phone.
+- Status: agreed, 29 December 2026, owner decision on [#232](https://github.com/dhruvkelawala/skills/issues/232).
 
 ### Check the live fact before suggesting a stop, and say "unknown" when you can't
 
-- Cost: more calls and a slower list.
-- It settles: "it runs on a laptop" is no reason to stop a run until the laptop's sleep settings have been read.
-- Status: proposed. Source: problem 2 of [#232](https://github.com/dhruvkelawala/skills/issues/232). On 28 December the owner kept such a run going.
+- Cost: more calls and a slower check.
+- It settles: "it runs on a laptop" is no reason to stop a run until live sleep and wake-assertion settings (`pmset -g` / `pmset -g assertions`, or Linux `sleep.target` / `systemd-inhibit`) have been read; an unreadable remote laptop is reported as sleep state unknown and left running.
+- Status: agreed, 29 December 2026, owner decision on [#232](https://github.com/dhruvkelawala/skills/issues/232).
 
 ### Report a failed reading as failed, never as an empty section
 
-- Cost: today one failed GitHub read removes all five GitHub sections, even when the others could be read.
-- Status: proposed. Source: exit code 2 in [morning.mjs](../skills/day/scripts/morning.mjs) and [strain.mjs](../skills/day/scripts/strain.mjs), and commit `fdc6fb6`.
+- Cost: partial failures take an explicit error line beside the sections that did load.
+- It settles: `morning.mjs` isolates per-section GitHub failures instead of dropping all five sections, and unreachable hosts appear as failed reads.
+- Status: agreed, 29 December 2026, owner decision on [#232](https://github.com/dhruvkelawala/skills/issues/232) (resolves the all-or-nothing exit in [morning.mjs](../skills/day/scripts/morning.mjs) and [strain.mjs](../skills/day/scripts/strain.mjs)).
 
 ## Open conflicts
 
-[#232](https://github.com/dhruvkelawala/skills/issues/232) is open and asks for a design pass. Two October conflicts (multi-host goodnight scope and carrying on overnight without waiting on a reply) were settled on 29 December 2026 above; this one remains open:
-
-| Agreed rule | What #232 asks for |
-| --- | --- |
-| The report tracks the repositories you name | Find active repositories without a hand-kept list |
+None. All three conflicts raised by [#232](https://github.com/dhruvkelawala/skills/issues/232) (multi-host goodnight scope, carrying on overnight without waiting on non-critical confirmations, and 14-day repository auto-discovery with `repos.txt` overrides) were settled by owner decisions on 29 December 2026 above.

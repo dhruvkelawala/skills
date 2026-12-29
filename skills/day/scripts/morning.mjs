@@ -3,9 +3,11 @@
 //
 //   morning.mjs [--repos]
 //
+//   repos         resolved repository tracking metadata: tracked, discovered (14-day activity plus open
+//                 review requests), pinned, dropped, weekendSkipped, and trunk (repos configured for /issue-to-main)
 //   builds        open issues labelled ready-for-agent with no open blocker, that no open PR closes and no
-//                 issue-to-pr run record on this machine has started, ranked by the open issues each one blocks,
-//                 then by the repository pushed to last, then oldest first
+//                 issue-to-pr or issue-to-main run record on this machine has started, ranked by the open issues
+//                 each one blocks, then by the repository pushed to last, then oldest first
 //   almostReady   open unlabelled issues with ticket's "## What's missing" section, and its gaps
 //   active        your open PRs updated in the last 14 days, the one updated last first, with their checks (failing,
 //                 pending, passing or none), their review (changes requested, approved, requested or none) and
@@ -13,13 +15,14 @@
 //   stale         your open PRs with no update for 14 days, the one that went quiet last first
 //   lateComments  your PRs merged in the last 7 days that a person commented on or a bot reviewed after the merge,
 //                 newest first
+//   errors        map of section name to single-line error message for any section whose read failed (its list is null)
 //
-// An issue counts when it is in one of your repositories or involves you. Archived repositories are skipped. When
-// ~/.agent/day/repos.txt names repositories, one owner/name to a line, only those count, and one whose line ends in
-// "weekdays" counts only Monday to Friday. --repos prints the repositories that count today, or null when every one
-// does, and reads nothing from GitHub.
+// Repositories are auto-discovered from 14-day GitHub activity (PRs and open issues in non-archived repos) plus open
+// review-requested PRs of any age, then adjusted by ~/.agent/day/repos.txt overrides: "-owner/name" drops a repo, "owner/name" pins it, "weekdays" limits
+// it to Monday-Friday, and "trunk" marks it for /issue-to-main. --repos prints the resolved `repos` object.
 // It reads GitHub through search and REST calls only, so it never spends the GraphQL quota that every agent on the
-// account shares. Exit codes: 0 printed, 2 a reading failed.
+// account shares. Exit codes: 0 printed (even on partial per-section failures recorded in `errors`), 2 config/auth/
+// discovery failure or every section failed.
 
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -31,6 +34,7 @@ const execFileP = promisify(execFile);
 
 const READY = "ready-for-agent";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ACTIVE_DAYS = 14;
 const STALE_DAYS = 14;
 const LATE_DAYS = 7;
 const EXCERPT_CHARS = 280;
@@ -38,31 +42,99 @@ const EXCERPT_CHARS = 280;
 const PARALLEL_READS = 8;
 // The same conclusions pr-watch's gate lets through.
 const PASSING = new Set(["success", "neutral", "skipped"]);
+const REPO_SLUG = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+$/;
+const REPO_FLAGS = new Set(["weekdays", "trunk"]);
 
 const REPOS_FILE = join(homedir(), ".agent", "day", "repos.txt");
-// The repositories that count today, or null when every one does. main sets it before any read.
-let tracked = null;
+// Lowercase tracked repository slugs resolved by main before section searches run.
+let tracked = new Set();
 
 const gh = async (...args) => (await execFileP("gh", args, { maxBuffer: 1 << 28 })).stdout.trim();
 const pages = async (endpoint) => JSON.parse(await gh("api", "--paginate", "--slurp", endpoint));
 const list = async (endpoint) => (await pages(endpoint)).flat();
-// Every list starts from a search, so keeping only the tracked repositories here keeps the rest out of every list.
-const search = async (q) =>
-  (await pages(`search/issues?q=${encodeURIComponent(q)}&per_page=100`)).flatMap((page) => page.items).filter((item) => !tracked || tracked.some((r) => same(r, repoOf(item))));
+const rawSearch = async (q) => (await pages(`search/issues?q=${encodeURIComponent(q)}&per_page=100`)).flatMap((page) => page.items);
+// Every section starts from a search, so keeping only the resolved tracked repositories here keeps the rest out.
+const search = async (q) => (await rawSearch(q)).filter((item) => tracked.has(repoOf(item).toLowerCase()));
 const same = (a, b) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
 const repoOf = (item) => item.repository_url.split("/").slice(-2).join("/");
+const sortCI = (items) => [...items].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 
-// The repositories repos.txt names, without the weekday-only ones on Saturday and Sunday in this machine's time zone,
-// or null when it names none. A # starts a comment.
-function trackedToday() {
+// Parse ~/.agent/day/repos.txt overrides: -owner/name drops a repo; owner/name [weekdays] [trunk] pins/tags it.
+function parseReposFile() {
   const lines = existsSync(REPOS_FILE) ? readFileSync(REPOS_FILE, "utf8").split("\n").map((line) => line.replace(/#.*/, "").trim()).filter(Boolean) : [];
-  if (!lines.length) return null;
-  const weekend = [0, 6].includes(new Date().getDay());
-  return lines.flatMap((line) => {
-    const [repo, when, ...rest] = line.split(/\s+/);
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || (when && when !== "weekdays") || rest.length) throw new Error(`${REPOS_FILE}: "${line}" is not owner/name, optionally followed by weekdays`);
-    return weekend && when ? [] : [repo];
-  });
+  const seen = new Set();
+  const pinned = [];
+  const dropped = [];
+  const weekdays = new Set();
+  const trunk = new Set();
+  for (const line of lines) {
+    const [head, ...flags] = line.split(/\s+/);
+    const isDrop = head.startsWith("-");
+    const repo = isDrop ? head.slice(1) : head;
+    if (!REPO_SLUG.test(repo)) throw new Error(`${REPOS_FILE}: "${line}" is not owner/name or -owner/name`);
+    const key = repo.toLowerCase();
+    if (seen.has(key)) throw new Error(`${REPOS_FILE}: "${line}" duplicates or conflicts with an earlier entry for ${repo}`);
+    seen.add(key);
+    if (isDrop) {
+      if (flags.length) throw new Error(`${REPOS_FILE}: "${line}" cannot combine flags with a dropped repository`);
+      dropped.push(repo);
+      continue;
+    }
+    const used = new Set();
+    for (const flag of flags) {
+      if (!REPO_FLAGS.has(flag) || used.has(flag)) throw new Error(`${REPOS_FILE}: "${line}" has invalid or duplicate flag "${flag}"`);
+      used.add(flag);
+    }
+    pinned.push(repo);
+    if (used.has("weekdays")) weekdays.add(key);
+    if (used.has("trunk")) trunk.add(key);
+  }
+  return { pinned, dropped, weekdays, trunk };
+}
+
+async function discoverActiveRepos(me, now) {
+  const since = new Date(now - ACTIVE_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const batches = await Promise.all([
+    rawSearch(`is:pr involves:${me} updated:>=${since} archived:false`),
+    rawSearch(`is:pr is:open review-requested:${me} archived:false`),
+    rawSearch(`is:issue is:open updated:>=${since} archived:false user:${me}`),
+    rawSearch(`is:issue is:open updated:>=${since} archived:false involves:${me}`),
+  ]);
+  const found = new Map();
+  for (const item of batches.flat()) {
+    const repo = repoOf(item);
+    if (!found.has(repo.toLowerCase())) found.set(repo.toLowerCase(), repo);
+  }
+  return sortCI(found.values());
+}
+
+async function resolveRepos(me, now, config) {
+  const discovered = await discoverActiveRepos(me, now);
+  const weekend = [0, 6].includes(new Date(now).getDay());
+  const droppedKeys = new Set(config.dropped.map((r) => r.toLowerCase()));
+  const candidates = new Map();
+  for (const repo of discovered) candidates.set(repo.toLowerCase(), repo);
+  for (const repo of config.pinned) if (!candidates.has(repo.toLowerCase())) candidates.set(repo.toLowerCase(), repo);
+  const trackedList = [];
+  const weekendSkipped = [];
+  const trunkList = [];
+  for (const [key, repo] of candidates) {
+    if (droppedKeys.has(key)) continue;
+    if (weekend && config.weekdays.has(key)) {
+      weekendSkipped.push(repo);
+      continue;
+    }
+    trackedList.push(repo);
+    if (config.trunk.has(key)) trunkList.push(repo);
+  }
+  return {
+    tracked: sortCI(trackedList),
+    discovered,
+    pinned: config.pinned,
+    dropped: config.dropped,
+    weekendSkipped: sortCI(weekendSkipped),
+    trunk: sortCI(trunkList),
+  };
 }
 
 // Your repositories, and other repositories' issues that involve you, such as a team repo's issues you wrote.
@@ -80,7 +152,14 @@ async function builds(me) {
     closed.set(repo, closedBy(repo, await list(`repos/${repo}/pulls?state=open&per_page=100`)));
     pushedAt.set(repo, JSON.parse(await gh("api", `repos/${repo}`)).pushed_at ?? "");
   }
-  const started = (i) => closed.get(repoOf(i)).has(i.number) || existsSync(join(homedir(), ".agent", "issue-to-pr", repoOf(i).split("/")[1], `${i.number}.md`));
+  const started = (i) => {
+    const repoName = repoOf(i).split("/")[1];
+    return (
+      closed.get(repoOf(i)).has(i.number) ||
+      existsSync(join(homedir(), ".agent", "issue-to-pr", repoName, `${i.number}.md`)) ||
+      existsSync(join(homedir(), ".agent", "issue-to-main", repoName, String(i.number), "record.md"))
+    );
+  };
   // A repository pushed to lately is a project in hand, so its builds come before a dormant one's.
   return unblocked
     .filter((i) => !started(i))
@@ -190,6 +269,8 @@ async function inBatches(items, read) {
   return results;
 }
 
+const oneLine = (error) => (error?.message ?? String(error)).replace(/\s+/g, " ").trim();
+
 async function main() {
   let args;
   try {
@@ -199,19 +280,46 @@ async function main() {
     return 2;
   }
   try {
-    tracked = trackedToday();
-    if (args.repos) {
-      process.stdout.write(`${JSON.stringify(tracked)}\n`);
-      return 0;
-    }
+    const config = parseReposFile();
     const me = await gh("api", "user", "--jq", ".login");
     const now = Date.now();
-    const [ready, close, { active, stale }, late] = await Promise.all([builds(me), almostReady(me), yourPulls(me, now), lateComments(me, now)]);
-    process.stdout.write(`${JSON.stringify({ builds: ready, almostReady: close, active, stale, lateComments: late }, null, 2)}\n`);
+    const repos = await resolveRepos(me, now, config);
+    if (args.repos) {
+      process.stdout.write(`${JSON.stringify(repos, null, 2)}\n`);
+      return 0;
+    }
+    tracked = new Set(repos.tracked.map((r) => r.toLowerCase()));
+    const [readyRes, closeRes, pullsRes, lateRes] = await Promise.allSettled([
+      builds(me),
+      almostReady(me),
+      yourPulls(me, now),
+      lateComments(me, now),
+    ]);
+    if ([readyRes, closeRes, pullsRes, lateRes].every((r) => r.status === "rejected")) {
+      throw readyRes.reason;
+    }
+    const errors = {};
+    const take = (name, res) => {
+      if (res.status === "fulfilled") return res.value;
+      errors[name] = oneLine(res.reason);
+      return null;
+    };
+    const ready = take("builds", readyRes);
+    const close = take("almostReady", closeRes);
+    const late = take("lateComments", lateRes);
+    let active = null;
+    let stale = null;
+    if (pullsRes.status === "fulfilled") {
+      ({ active, stale } = pullsRes.value);
+    } else {
+      const msg = oneLine(pullsRes.reason);
+      errors.active = msg;
+      errors.stale = msg;
+    }
+    process.stdout.write(`${JSON.stringify({ repos, builds: ready, almostReady: close, active, stale, lateComments: late, errors }, null, 2)}\n`);
     return 0;
   } catch (error) {
-    // A failed gh call's message holds the command and gh's own error on separate lines; the report wants one.
-    process.stderr.write(`morning: ${error.message.replace(/\s+/g, " ").trim()}\n`);
+    process.stderr.write(`morning: ${oneLine(error)}\n`);
     return 2;
   }
 }
