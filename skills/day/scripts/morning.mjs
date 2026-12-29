@@ -259,6 +259,8 @@ async function inBatches(items, read) {
   return results;
 }
 
+const oneLine = (error) => (error?.message ?? String(error)).replace(/\s+/g, " ").trim();
+
 async function main() {
   let args;
   try {
@@ -277,12 +279,37 @@ async function main() {
       return 0;
     }
     tracked = new Set(repos.tracked.map((r) => r.toLowerCase()));
-    const [ready, close, { active, stale }, late] = await Promise.all([builds(me), almostReady(me), yourPulls(me, now), lateComments(me, now)]);
-    process.stdout.write(`${JSON.stringify({ repos, builds: ready, almostReady: close, active, stale, lateComments: late }, null, 2)}\n`);
+    const [readyRes, closeRes, pullsRes, lateRes] = await Promise.allSettled([
+      builds(me),
+      almostReady(me),
+      yourPulls(me, now),
+      lateComments(me, now),
+    ]);
+    if ([readyRes, closeRes, pullsRes, lateRes].every((r) => r.status === "rejected")) {
+      throw readyRes.reason;
+    }
+    const errors = {};
+    const take = (name, res) => {
+      if (res.status === "fulfilled") return res.value;
+      errors[name] = oneLine(res.reason);
+      return null;
+    };
+    const ready = take("builds", readyRes);
+    const close = take("almostReady", closeRes);
+    const late = take("lateComments", lateRes);
+    let active = null;
+    let stale = null;
+    if (pullsRes.status === "fulfilled") {
+      ({ active, stale } = pullsRes.value);
+    } else {
+      const msg = oneLine(pullsRes.reason);
+      errors.active = msg;
+      errors.stale = msg;
+    }
+    process.stdout.write(`${JSON.stringify({ repos, builds: ready, almostReady: close, active, stale, lateComments: late, errors }, null, 2)}\n`);
     return 0;
   } catch (error) {
-    // A failed gh call's message holds the command and gh's own error on separate lines; the report wants one.
-    process.stderr.write(`morning: ${error.message.replace(/\s+/g, " ").trim()}\n`);
+    process.stderr.write(`morning: ${oneLine(error)}\n`);
     return 2;
   }
 }

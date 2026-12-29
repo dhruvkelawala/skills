@@ -315,10 +315,43 @@ test("late comments are what people and review bots wrote on your PRs after they
   ]);
 });
 
-// The report puts one line with the error in place of the four lists, so a failed read must not look like empty ones.
-test("a GitHub read that fails exits 2 with the error and prints no lists", (t) => {
-  const result = run(t, { me: "maker", repos: { "maker/app": { gone: true, issues: [ready(1, { updatedAt: daysAgo(1) })] } } });
+// One failed section must report null plus errors.<section> instead of hiding readable sections or looking empty.
+test("a failed section reports null with errors.<section> while keeping readable sections", (t) => {
+  const missing = "## What's missing\n- which screen loses people\n";
+  const result = run(t, {
+    me: "maker",
+    repos: {
+      "maker/app": {
+        pushedAt: daysAgo(1),
+        issues: [issue(10, { body: missing, updatedAt: daysAgo(1) })],
+        pulls: [pull(20, { updatedAt: daysAgo(1) })],
+      },
+      "maker/gone": {
+        gone: true,
+        issues: [ready(1, { updatedAt: daysAgo(1) })],
+      },
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const out = JSON.parse(result.stdout);
+  assert.equal(out.builds, null);
+  assert.match(out.errors.builds, /HTTP 404/);
+  assert.deepEqual(out.almostReady.map((i) => i.number), [10]);
+  assert.deepEqual(out.active.map((p) => p.number), [20]);
+  assert.deepEqual(out.stale, []);
+  assert.deepEqual(out.lateComments, []);
+  assert.equal(out.errors.almostReady, undefined);
+});
+
+test("when GitHub cannot be read at all, morning.mjs exits 2 with a single-line error and prints no lists", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "day-morning-fail-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin", "gh"), "#!/bin/sh\necho 'gh: connection refused' >&2\nexit 1\n");
+  chmodSync(join(dir, "bin", "gh"), 0o755);
+  const env = { ...process.env, HOME: join(dir, "home"), PATH: `${join(dir, "bin")}:${process.env.PATH}` };
+  const result = spawnSync(process.execPath, [morningPath], { encoding: "utf8", env });
   assert.equal(result.status, 2, result.stdout);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^morning: .*HTTP 404/m);
+  assert.match(result.stderr, /^morning: .*connection refused/m);
 });
