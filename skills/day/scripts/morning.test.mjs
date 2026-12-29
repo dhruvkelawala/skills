@@ -16,7 +16,7 @@ const hoursAfter = (iso, hours) => new Date(Date.parse(iso) + hours * 60 * 60 * 
 // Runs the morning script against a GitHub world served by the fake gh on PATH, with HOME holding the
 // issue-to-pr run records this machine has and the report's repos.txt. With `at`, the script's clock reads that
 // moment, in UTC.
-function run(t, world, { runRecords = [], repos, at, args = [] } = {}) {
+function run(t, world, { runRecords = [], mainRunRecords = [], repos, at, args = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "day-morning-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "world.json"), JSON.stringify(world));
@@ -26,6 +26,10 @@ function run(t, world, { runRecords = [], repos, at, args = [] } = {}) {
   for (const record of runRecords) {
     mkdirSync(join(dir, "home", ".agent", "issue-to-pr", record.split("/")[0]), { recursive: true });
     writeFileSync(join(dir, "home", ".agent", "issue-to-pr", `${record}.md`), "stage: implemented\n");
+  }
+  for (const record of mainRunRecords) {
+    mkdirSync(join(dir, "home", ".agent", "issue-to-main", record), { recursive: true });
+    writeFileSync(join(dir, "home", ".agent", "issue-to-main", record, "record.md"), "stage: watching\n");
   }
   if (repos !== undefined) {
     mkdirSync(join(dir, "home", ".agent", "day"), { recursive: true });
@@ -68,6 +72,7 @@ test("builds to start are ready, unblocked, unstarted issues in your repos or in
           ready(3, { blockedBy: 1 }),
           ready(4),
           ready(5),
+          ready(15),
           ready(6, { state: "closed" }),
           issue(7),
           ready(8, { author: "outsider", createdAt: d30 }),
@@ -80,7 +85,7 @@ test("builds to start are ready, unblocked, unstarted issues in your repos or in
       },
       "maker/old": { archived: true, issues: [ready(9)] },
     },
-  }, { runRecords: ["app/5"] });
+  }, { runRecords: ["app/5"], mainRunRecords: ["app/15"] });
   assert.deepEqual(builds, [
     { repo: "maker/app", number: 2, url: "https://github.com/maker/app/issues/2", title: "issue 2", blocking: 2, createdAt: d2 },
     { repo: "team/svc", number: 40, url: "https://github.com/team/svc/issues/40", title: "issue 40", blocking: 0, createdAt: d5 },
@@ -254,17 +259,18 @@ test("a repository marked weekdays counts Monday to Friday and is excluded on Sa
 });
 
 test("malformed or conflicting repos.txt lines exit 2 and name the offending line", (t) => {
-  for (const [name, bad] of [
-    ["unknown flag", "maker/app weekday\n"],
-    ["flag on drop line", "-maker/app weekdays\n"],
-    ["duplicate flag", "maker/app trunk trunk\n"],
-    ["conflicting drop and pin", "maker/app\n-Maker/App\n"],
-    ["invalid slug", "just-a-name\n"],
+  for (const [name, bad, expected] of [
+    ["unknown flag", "maker/app weekday\n", "maker/app weekday"],
+    ["flag on drop line", "-maker/app weekdays\n", "-maker/app weekdays"],
+    ["duplicate flag", "maker/app trunk trunk\n", "maker/app trunk trunk"],
+    ["conflicting drop and pin", "maker/app\n-Maker/App\n", "-Maker/App"],
+    ["invalid slug", "just-a-name\n", "just-a-name"],
   ]) {
     const result = run(t, { me: "maker", repos: {} }, { repos: bad });
     assert.equal(result.status, 2, `${name}: ${result.stdout}`);
     assert.equal(result.stdout, "", name);
     assert.match(result.stderr, /^morning: .*repos\.txt:/m, name);
+    assert.ok(result.stderr.includes(`"${expected}"`), `${name}: stderr did not name "${expected}": ${result.stderr}`);
   }
 });
 
@@ -343,15 +349,29 @@ test("a failed section reports null with errors.<section> while keeping readable
   assert.equal(out.errors.almostReady, undefined);
 });
 
-test("when GitHub cannot be read at all, morning.mjs exits 2 with a single-line error and prints no lists", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "day-morning-fail-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "gh"), "#!/bin/sh\necho 'gh: connection refused' >&2\nexit 1\n");
-  chmodSync(join(dir, "bin", "gh"), 0o755);
-  const env = { ...process.env, HOME: join(dir, "home"), PATH: `${join(dir, "bin")}:${process.env.PATH}` };
-  const result = spawnSync(process.execPath, [morningPath], { encoding: "utf8", env });
-  assert.equal(result.status, 2, result.stdout);
-  assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^morning: .*connection refused/m);
+test("when every section fails or GitHub cannot be read, morning.mjs exits 2 with a single-line error and prints no lists", (t) => {
+  for (const [name, scriptBody, pattern] of [
+    ["auth failure", "echo 'gh: connection refused' >&2\nexit 1", /connection refused/],
+    [
+      "all sections fail after discovery",
+      'case "$*" in\n' +
+        '  "api user --jq .login") echo "maker"; exit 0;;\n' +
+        '  *"updated%3A%3E%3D"*) echo \'[{"items":[]}]\'; exit 0;;\n' +
+        '  *) printf "gh: secondary rate limit\\nretry later\\n" >&2; exit 1;;\n' +
+        "esac",
+      /secondary rate limit/,
+    ],
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), "day-morning-fail-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, "bin"));
+    writeFileSync(join(dir, "bin", "gh"), `#!/bin/sh\n${scriptBody}\n`);
+    chmodSync(join(dir, "bin", "gh"), 0o755);
+    const env = { ...process.env, HOME: join(dir, "home"), PATH: `${join(dir, "bin")}:${process.env.PATH}` };
+    const result = spawnSync(process.execPath, [morningPath], { encoding: "utf8", env });
+    assert.equal(result.status, 2, `${name}: ${result.stdout}`);
+    assert.equal(result.stdout, "", name);
+    assert.match(result.stderr, pattern, name);
+    assert.equal(result.stderr.trim().split("\n").length, 1, `${name}: stderr was multi-line: ${result.stderr}`);
+  }
 });

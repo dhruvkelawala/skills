@@ -6,8 +6,8 @@
 //   repos         resolved repository tracking metadata: tracked, discovered (14-day activity), pinned, dropped,
 //                 weekendSkipped, and trunk (repos configured for /issue-to-main)
 //   builds        open issues labelled ready-for-agent with no open blocker, that no open PR closes and no
-//                 issue-to-pr run record on this machine has started, ranked by the open issues each one blocks,
-//                 then by the repository pushed to last, then oldest first
+//                 issue-to-pr or issue-to-main run record on this machine has started, ranked by the open issues
+//                 each one blocks, then by the repository pushed to last, then oldest first
 //   almostReady   open unlabelled issues with ticket's "## What's missing" section, and its gaps
 //   active        your open PRs updated in the last 14 days, the one updated last first, with their checks (failing,
 //                 pending, passing or none), their review (changes requested, approved, requested or none) and
@@ -15,12 +15,14 @@
 //   stale         your open PRs with no update for 14 days, the one that went quiet last first
 //   lateComments  your PRs merged in the last 7 days that a person commented on or a bot reviewed after the merge,
 //                 newest first
+//   errors        map of section name to single-line error message for any section whose read failed (its list is null)
 //
 // Repositories are auto-discovered from 14-day GitHub activity (PRs and open issues in non-archived repos), then
 // adjusted by ~/.agent/day/repos.txt overrides: "-owner/name" drops a repo, "owner/name" pins it, "weekdays" limits
 // it to Monday-Friday, and "trunk" marks it for /issue-to-main. --repos prints the resolved `repos` object.
 // It reads GitHub through search and REST calls only, so it never spends the GraphQL quota that every agent on the
-// account shares. Exit codes: 0 printed, 2 a reading or config parse failed.
+// account shares. Exit codes: 0 printed (even on partial per-section failures recorded in `errors`), 2 config/auth/
+// discovery failure or every section failed.
 
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -149,7 +151,14 @@ async function builds(me) {
     closed.set(repo, closedBy(repo, await list(`repos/${repo}/pulls?state=open&per_page=100`)));
     pushedAt.set(repo, JSON.parse(await gh("api", `repos/${repo}`)).pushed_at ?? "");
   }
-  const started = (i) => closed.get(repoOf(i)).has(i.number) || existsSync(join(homedir(), ".agent", "issue-to-pr", repoOf(i).split("/")[1], `${i.number}.md`));
+  const started = (i) => {
+    const repoName = repoOf(i).split("/")[1];
+    return (
+      closed.get(repoOf(i)).has(i.number) ||
+      existsSync(join(homedir(), ".agent", "issue-to-pr", repoName, `${i.number}.md`)) ||
+      existsSync(join(homedir(), ".agent", "issue-to-main", repoName, String(i.number), "record.md"))
+    );
+  };
   // A repository pushed to lately is a project in hand, so its builds come before a dormant one's.
   return unblocked
     .filter((i) => !started(i))
