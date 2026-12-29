@@ -1,0 +1,96 @@
+=== Handoff re-drive evidence for #232 at HEAD 2eefaf599a73a8920f6cb199cfd9230ad29d9f41 (tree 227dee9f14181a27f4bc3735dad9b9f0d30a92fa) ===
+
+--- Live sleep.mjs on host ---
+{"sleeps":false,"reason":"sleep.target is masked"}
+exit=0
+
+--- Unit tests: sleep.test.mjs (Criterion 3 + Risk 3) ---
+✔ macOS reports sleeps: false when pmset sleep is 0 or a persistent non-powerd wake assertion holds system sleep (1.39503ms)
+✔ macOS reports sleeps: true when pmset sleep is non-zero with no assertions or only powerd / timed transient assertions (0.183502ms)
+✔ Linux reports sleeps: false when sleep.target is masked or a block inhibitor holds sleep or idle (0.345995ms)
+✔ Linux reports sleeps: null when sleep.target is static and only delay inhibitors exist because idle-suspend policy is not established (0.099926ms)
+✔ unreadable commands, unparseable output, or unsupported platforms return sleeps: null instead of assuming sleep (0.310489ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 41.1134
+
+--- Unit tests: morning.test.mjs (Criteria 1 & 2 + Risks 1, 2, 4) ---
+✔ builds to start are ready, unblocked, unstarted issues in your repos or involving you, ranked by what they unblock, the repo pushed to last, then oldest (228.112725ms)
+✔ almost ready lists open unlabelled issues with ticket's What's missing section, and its gaps (161.14397ms)
+✔ going stale lists your open PRs with no update for 14 days, the one that went quiet last first (149.81087ms)
+✔ your open PRs are the ones updated in the last 14 days, updated last first, with their newest checks, review and conflicts, unknown while GitHub works them out (204.684513ms)
+✔ auto-discovery tracks 14-day active repos and applies repos.txt drops, pins, and trunk tags across every list and --repos (303.841163ms)
+✔ a repository marked weekdays counts Monday to Friday and is excluded on Saturday and Sunday even when active (1163.081106ms)
+✔ malformed or conflicting repos.txt lines exit 2 and name the offending line (104.361219ms)
+✔ late comments are what people and review bots wrote on your PRs after they merged in the last 7 days, newest first (138.957152ms)
+✔ a failed section reports null with errors.<section> while keeping readable sections (153.975411ms)
+✔ when every section fails or GitHub cannot be read, morning.mjs exits 2 with a single-line error and prints no lists (68.638195ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2712.991263
+
+--- Full suite: day scripts, budgets, models (Criteria 1-6 + Risk 5) ---
+✔ descriptionOf reads every scalar form the skills use (1.111ms)
+✔ every skill description fits in 150 characters (1.65294ms)
+✔ every SKILL.md is at most 20000 bytes (0.422477ms)
+✔ builds to start are ready, unblocked, unstarted issues in your repos or involving you, ranked by what they unblock, the repo pushed to last, then oldest (221.174875ms)
+✔ almost ready lists open unlabelled issues with ticket's What's missing section, and its gaps (163.239446ms)
+✔ going stale lists your open PRs with no update for 14 days, the one that went quiet last first (155.936475ms)
+✔ your open PRs are the ones updated in the last 14 days, updated last first, with their newest checks, review and conflicts, unknown while GitHub works them out (207.290991ms)
+✔ auto-discovery tracks 14-day active repos and applies repos.txt drops, pins, and trunk tags across every list and --repos (283.879532ms)
+✔ a repository marked weekdays counts Monday to Friday and is excluded on Saturday and Sunday even when active (1152.778746ms)
+✔ malformed or conflicting repos.txt lines exit 2 and name the offending line (106.645766ms)
+✔ late comments are what people and review bots wrote on your PRs after they merged in the last 7 days, newest first (135.298054ms)
+✔ a failed section reports null with errors.<section> while keeping readable sections (149.732113ms)
+✔ when every section fails or GitHub cannot be read, morning.mjs exits 2 with a single-line error and prints no lists (59.517448ms)
+✔ macOS reports sleeps: false when pmset sleep is 0 or a persistent non-powerd wake assertion holds system sleep (1.439943ms)
+✔ macOS reports sleeps: true when pmset sleep is non-zero with no assertions or only powerd / timed transient assertions (0.189142ms)
+✔ Linux reports sleeps: false when sleep.target is masked or a block inhibitor holds sleep or idle (0.368757ms)
+✔ Linux reports sleeps: null when sleep.target is static and only delay inhibitors exist because idle-suspend policy is not established (0.100788ms)
+✔ unreadable commands, unparseable output, or unsupported platforms return sleeps: null instead of assuming sleep (0.323523ms)
+✔ the strain line appears only under 50 GB free or at memory warning, naming the biggest cause (1.161374ms)
+✔ a folder scan that runs out of time still reports the low disk (0.143007ms)
+✔ on Linux, memory pressure comes from the share of memory still available (0.247872ms)
+✔ a platform with no memory pressure reading fails instead of reporting no strain (0.260115ms)
+✔ every OpenAI-lane job runs 6.3 Astra at high (1.131068ms)
+✔ no job runs at xhigh or max effort (0.169055ms)
+✔ council seats Fable, Neon and an overridable 6.3 Astra at high effort across three labs (0.078156ms)
+✔ a job that depends on the thread covers Claude, Codex and Antigravity threads, and never puts Astra on an Antigravity thread (0.150651ms)
+✔ the perf, arena, distill, bulk, build and research jobs run on their locked models, and reviewers pin high (0.08577ms)
+✔ skill jobs continue on the thread's family when their preferred family is unavailable (0.069089ms)
+✔ every job a skill names is in models.json (0.658868ms)
+✔ no skill text names a model (6.198611ms)
+✔ every routed model has an instance and runs through its own family's instance (0.234727ms)
+✔ Antigravity runs only Google models, and no Claude or GPT model routes to it (0.753704ms)
+✔ each short name routes to exactly one alias (0.09126ms)
+✔ Neon, Helium and Gemini route to Antigravity, a model id takes its alias's effort, and a named effort uses the provider's option (0.128199ms)
+✔ every way of saying DeepSeek routes a delegate, a thread and the capability check to OpenCode Go, at high unless an effort is named (1.115259ms)
+✔ a DeepSeek variant or model OpenCode Go was not asked for is refused, never swapped (0.522394ms)
+✔ breadth's workers and the DeepSeek alias run the same model (0.139891ms)
+✔ the router's command line takes a name and effort as one argument or several, and exits 1 on a refusal (250.365254ms)
+✔ the router prints a target when run through an installed skill symlink (23.476832ms)
+✔ perf, hillclimb and fast-ci each carry the same perf-loop rules, since Antigravity reads no global AGENTS.md (0.291033ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 40
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2678.334486
+
+--- Eval syntax check ---
+evals syntax ok
+
+--- Secrets scan ---
+no secrets found
