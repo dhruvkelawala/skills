@@ -360,7 +360,7 @@ test("when every section fails or GitHub cannot be read, morning.mjs exits 2 wit
       "all sections fail after discovery",
       'case "$*" in\n' +
         '  "api user --jq .login") echo "maker"; exit 0;;\n' +
-        '  *"updated%3A%3E%3D"*) echo \'[{"items":[]}]\'; exit 0;;\n' +
+        '  *"updated%3A%3E%3D"*|*"review-requested%3A"*) echo \'[{"items":[]}]\'; exit 0;;\n' +
         '  *) printf "gh: secondary rate limit\\nretry later\\n" >&2; exit 1;;\n' +
         "esac",
       /secondary rate limit/,

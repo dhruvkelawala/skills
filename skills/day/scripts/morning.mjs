@@ -3,8 +3,8 @@
 //
 //   morning.mjs [--repos]
 //
-//   repos         resolved repository tracking metadata: tracked, discovered (14-day activity), pinned, dropped,
-//                 weekendSkipped, and trunk (repos configured for /issue-to-main)
+//   repos         resolved repository tracking metadata: tracked, discovered (14-day activity plus open
+//                 review requests), pinned, dropped, weekendSkipped, and trunk (repos configured for /issue-to-main)
 //   builds        open issues labelled ready-for-agent with no open blocker, that no open PR closes and no
 //                 issue-to-pr or issue-to-main run record on this machine has started, ranked by the open issues
 //                 each one blocks, then by the repository pushed to last, then oldest first
@@ -17,8 +17,8 @@
 //                 newest first
 //   errors        map of section name to single-line error message for any section whose read failed (its list is null)
 //
-// Repositories are auto-discovered from 14-day GitHub activity (PRs and open issues in non-archived repos), then
-// adjusted by ~/.agent/day/repos.txt overrides: "-owner/name" drops a repo, "owner/name" pins it, "weekdays" limits
+// Repositories are auto-discovered from 14-day GitHub activity (PRs and open issues in non-archived repos) plus open
+// review-requested PRs of any age, then adjusted by ~/.agent/day/repos.txt overrides: "-owner/name" drops a repo, "owner/name" pins it, "weekdays" limits
 // it to Monday-Friday, and "trunk" marks it for /issue-to-main. --repos prints the resolved `repos` object.
 // It reads GitHub through search and REST calls only, so it never spends the GraphQL quota that every agent on the
 // account shares. Exit codes: 0 printed (even on partial per-section failures recorded in `errors`), 2 config/auth/
