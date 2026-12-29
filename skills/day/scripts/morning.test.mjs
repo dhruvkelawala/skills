@@ -211,13 +211,17 @@ test("auto-discovery tracks 14-day active repos and applies repos.txt drops, pin
       "maker/dropped": activeRepo("dropped"),
       "maker/dormant": dormantRepo(),
       "maker/pinned-trunk": dormantRepo(),
+      "team/review-only": {
+        pushedAt: daysAgo(1),
+        pulls: [pull(9, { author: "teammate", requested: true, createdAt: daysAgo(20), updatedAt: daysAgo(20) })],
+      },
     },
   };
   const reposTxt = "# overrides\n-Maker/Dropped\nmaker/pinned-trunk trunk   # direct pushes\n";
   const report = morning(t, world, { repos: reposTxt });
   assert.deepEqual(report.repos, {
-    tracked: ["maker/app", "maker/pinned-trunk"],
-    discovered: ["maker/app", "maker/dropped"],
+    tracked: ["maker/app", "maker/pinned-trunk", "team/review-only"],
+    discovered: ["maker/app", "maker/dropped", "team/review-only"],
     pinned: ["maker/pinned-trunk"],
     dropped: ["Maker/Dropped"],
     weekendSkipped: [],

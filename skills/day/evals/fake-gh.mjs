@@ -100,6 +100,7 @@ function searchIssues(q) {
       if (key === "user") return same(repo.split("/")[0], value);
       if (key === "author") return same(x.author, value);
       if (key === "involves") return same(x.author, value) || (x.involves ?? []).some((login) => same(login, value));
+      if (key === "review-requested") return Boolean(x.requested) && same(me, value);
       if (key === "merged" && value.startsWith(">=")) return Boolean(x.mergedAt) && x.mergedAt.slice(0, 10) >= value.slice(2);
       if (key === "updated" && value.startsWith(">=")) {
         const updatedAt = x.updatedAt ?? x.createdAt;

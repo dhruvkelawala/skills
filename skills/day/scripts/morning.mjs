@@ -96,6 +96,7 @@ async function discoverActiveRepos(me, now) {
   const since = new Date(now - ACTIVE_DAYS * DAY_MS).toISOString().slice(0, 10);
   const batches = await Promise.all([
     rawSearch(`is:pr involves:${me} updated:>=${since} archived:false`),
+    rawSearch(`is:pr is:open review-requested:${me} archived:false`),
     rawSearch(`is:issue is:open updated:>=${since} archived:false user:${me}`),
     rawSearch(`is:issue is:open updated:>=${since} archived:false involves:${me}`),
   ]);
