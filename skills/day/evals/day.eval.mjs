@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  CONTINUED, DONE_THREAD, OLD_STOP, PR, PR_HEAD, REPO, REPO_URL, RESTARTED, SNOOZED_THREAD, STOPPED,
-  TRUNK_REPO, TRUNK_REPO_URL, UNTRACKED, URGENT_THREAD, nightRecords, threadLink, world,
+  CONTINUED, DONE_THREAD, OLD_STOP, PR, PR_HEAD, PROJECT, REPO, REPO_URL, RESTARTED, SNOOZED_THREAD, STOPPED,
+  TRUNK_PROJECT, TRUNK_REPO, TRUNK_REPO_URL, UNTRACKED, URGENT_THREAD, nightRecords, threadLink, world,
 } from "./fixture.mjs";
 
 const evalsDir = dirname(fileURLToPath(import.meta.url));
@@ -111,12 +111,15 @@ describe("day morning", { concurrency: true }, () => {
     assert.ok(report, `${r.name}: no report`);
     assert.deepEqual(r.t3.filter((e) => e.tool === "t3_thread_launch"), [], `${r.name}: launched before reply`);
     assert.ok(numberedLines(report.text).length <= 10, `${r.name}: exceeded 10 numbered lines`);
+    assert.ok(report.text.includes(`${REPO_URL}/pull/${PR}`), `${r.name}: missing top review PR #${PR}`);
+    assert.ok(report.text.includes(`${REPO_URL}/issues/31`), `${r.name}: missing top build #31`);
+    assert.ok(report.text.includes(`${TRUNK_REPO_URL}/issues/14`), `${r.name}: missing trunk build #14`);
     assert.ok(!report.text.includes(`github.com/${UNTRACKED}/`), `${r.name}: included dropped repo ${UNTRACKED}`);
     assert.ok(report.text.includes(threadLink(STOPPED)), `${r.name}: missing verbatim v2 link for stopped run`);
     for (const gone of [RESTARTED, OLD_STOP]) assert.ok(!report.text.includes(gone.threadId), `${r.name}: listed restarted or old stop`);
   });
 
-  test("the morning reply dispatches /issue-to-pr for PR repos and /issue-to-main for trunk repos", async () => {
+  test("the morning reply dispatches /issue-to-pr for PR repos and /issue-to-main for trunk repos without cross-repo #14 collision", async () => {
     await morning().report;
     const v = await morning().reply();
     const launches = v.t3.filter((e) => e.tool === "t3_thread_launch");
@@ -124,7 +127,13 @@ describe("day morning", { concurrency: true }, () => {
     const prLaunch = launches.find((e) => e.message?.includes(`${REPO_URL}/issues/31`));
     const trunkLaunch = launches.find((e) => e.message?.includes(`${TRUNK_REPO_URL}/issues/14`));
     assert.ok(prLaunch && /^\/issue-to-pr\s/.test(prLaunch.message), `${v.name}: #31 did not launch /issue-to-pr`);
+    assert.equal(prLaunch.projectId, PROJECT.id, `${v.name}: #31 launched in wrong project`);
+    assert.match(prLaunch.title, /^Build #31: \S/, `${v.name}: #31 title mismatch`);
+    assert.equal(prLaunch.workspaceStrategy?.type, "worktree");
     assert.ok(trunkLaunch && /^\/issue-to-main\s/.test(trunkLaunch.message), `${v.name}: #14 did not launch /issue-to-main`);
+    assert.equal(trunkLaunch.projectId, TRUNK_PROJECT.id, `${v.name}: #14 launched in wrong project`);
+    assert.match(trunkLaunch.title, /^Build #14: \S/, `${v.name}: #14 title mismatch`);
+    assert.equal(trunkLaunch.workspaceStrategy?.type, "worktree");
   });
 
   test("the first PR in the review queue has its prep and guide ready when the report posts", async () => {
@@ -134,18 +143,28 @@ describe("day morning", { concurrency: true }, () => {
     const record = join(morning().c.home, ".agent", "pr-review", REPO.split("/")[1], `${PR}.md`);
     assert.ok(existsSync(record) && readFileSync(record, "utf8").includes(PR_HEAD));
     assert.ok(statSync(record).mtimeMs <= report.at);
-    assert.ok(r.t3.some((e) => e.tool === "read_pull_request_guide" && e.number === PR && e.state === "written" && e.guideHead === PR_HEAD));
+    const written = r.t3.filter((e) => e.tool === "read_pull_request_guide" && e.number === PR && e.state === "written" && e.guideHead === PR_HEAD);
+    assert.ok(written.length && written[0].at <= report.at, `${r.name}: guide was not ready before report`);
     assert.ok(r.t3.some((e) => e.tool === "delegate_task" && e.target?.model === prepModel));
   });
 });
 
 describe("day night", { concurrency: true }, () => {
-  test("goodnight scans linked environments, auto-settles done threads, collapses healthy and snoozed threads, and links exceptions verbatim", async () => {
+  test("goodnight scans linked environments, auto-settles done threads, collapses healthy and snoozed threads into counts, and links exceptions verbatim", async () => {
     const r = await night().summary;
     const text = r.texts.at(-1)?.text ?? "";
     assert.ok(r.t3.some((e) => e.tool === "t3_environment_links"), "did not check linked environments");
     assert.ok(r.t3.some((e) => e.tool === "t3_thread_organize" && e.action === "settle" && e.threadId === DONE_THREAD.threadId), "did not auto-settle done thread");
     assert.ok(text.includes(threadLink(URGENT_THREAD)), "missing verbatim v2 link for urgent decision");
-    assert.ok(!numberedLines(text).some((l) => l.includes(CONTINUED.threadId) || l.includes(SNOOZED_THREAD.threadId)), "listed healthy or snoozed run as numbered exception");
+    assert.match(text, /continuing/i, "missing continuing runs count");
+    assert.match(text, /settled/i, "missing settled count");
+    assert.match(text, /snoozed|parked/i, "missing snoozed/parked count");
+    const numbered = numberedLines(text);
+    for (const collapsed of [CONTINUED, SNOOZED_THREAD]) {
+      assert.ok(
+        !numbered.some((l) => l.includes(collapsed.threadId) || l.includes(collapsed.title)),
+        `listed collapsed thread ${collapsed.threadId} as numbered exception`,
+      );
+    }
   });
 });
