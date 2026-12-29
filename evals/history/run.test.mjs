@@ -355,6 +355,29 @@ test("a link out of the folder and a planted Git command give the agent nothing 
   assert.equal(existsSync(planted), false);
 });
 
+test("replacing a tracked directory with a symlink never reads files from outside the work directory", (t) => {
+  const outside = mkdtempSync(join(tmpdir(), "history-outside-"));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  writeFileSync(join(outside, "secret.txt"), "external-sentinel");
+  const dir = suite(t, `
+    files: { "src/secret.txt": "inside" },
+    checks: [["records only the symlink and drops the replaced child", (r) =>
+      r.changed["src"] === ${JSON.stringify(`-> ${outside}`)} &&
+      r.changed["src/secret.txt"] === null &&
+      !JSON.stringify(r.changed).includes("external-sentinel")
+    ]]`);
+  const { run, file } = standIn(t, "one", `
+    const fs = require("node:fs");
+    fs.rmSync("src", { recursive: true, force: true });
+    fs.symlinkSync(${JSON.stringify(outside)}, "src");
+    ${success}
+  `);
+  const result = run("--suite", dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\| one \| failure \| 1\/1 \|/, result.stdout);
+  assert.doesNotMatch(readFileSync(file, "utf8"), /external-sentinel/);
+});
+
 test("a run that another model answered is ungraded", (t) => {
   const dir = suite(t, 'checks: [["ok", () => true]]');
   const { run } = standIn(t, "one", `console.log(JSON.stringify({ type: "assistant", message: { model: "other-model", content: [] } })); ${success}`);

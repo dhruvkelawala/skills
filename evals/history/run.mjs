@@ -5,7 +5,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { modelRelay } from "./model-relay.mjs";
 
@@ -173,12 +173,38 @@ function makeWorld(c, skills) {
 
 const LIST_FILES = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
 
-// A link counts as its target's path, so a link out of the folder never copies what it points at.
-const workFiles = (dir, listed) => new Map([...new Set(listed.split("\0"))].filter((p) => p && lstatSync(join(dir, p), { throwIfNoEntry: false })).map((p) => {
-  const path = join(dir, p);
-  const kind = lstatSync(path);
-  return [p, kind.isSymbolicLink() ? `-> ${readlinkSync(path)}` : kind.isFile() ? readFileSync(path, "utf8") : ""];
-}));
+// A link counts as its target's path, and symlinked ancestor directories are never traversed,
+// so neither a file link nor a swapped directory can copy content from outside the folder.
+function workFiles(dir, listed) {
+  const base = realpathSync(dir);
+  const files = new Map();
+  for (const p of new Set(listed.split("\0"))) {
+    if (!p) continue;
+    const parts = p.split("/");
+    if (parts.some((s) => !s || s === "." || s === "..")) continue;
+    let cur = base;
+    let escaped = false;
+    for (const part of parts.slice(0, -1)) {
+      cur = join(cur, part);
+      const st = lstatSync(cur, { throwIfNoEntry: false });
+      if (!st || st.isSymbolicLink() || !st.isDirectory()) { escaped = true; break; }
+    }
+    if (escaped) continue;
+    const path = join(cur, parts.at(-1));
+    const kind = lstatSync(path, { throwIfNoEntry: false });
+    if (!kind) continue;
+    if (kind.isSymbolicLink()) {
+      files.set(p, `-> ${readlinkSync(path)}`);
+    } else if (kind.isFile()) {
+      const real = realpathSync(path);
+      if (!real.startsWith(`${base}${sep}`)) continue;
+      files.set(p, readFileSync(real, "utf8"));
+    } else {
+      files.set(p, "");
+    }
+  }
+  return files;
+}
 
 // The files that differ from what the agent was given: the new text, or null for a deleted file.
 function changedFiles(w, listed) {
