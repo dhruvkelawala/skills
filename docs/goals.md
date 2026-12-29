@@ -48,14 +48,14 @@ This is the main goal. The others can all pass while nobody uses the skill.
 - **Today, threads:** the share isn't measured. There were 32 such threads on 4 linked machines, 27 of them on one. The default goodnight check, started from this repo's project on the machine used for this count, covers 1. `/day night all` there covers 4.
 - **Measure, repositories:** repositories where you had a PR updated in the last 14 days, compared with `~/.agent/day/repos.txt`. Search GitHub for `is:pr author:@me updated:>=<date> archived:false`.
 - **Today, repositories:** 18 active since 15 December. The list names 7, all active, so 11 are left out. Nothing records which of the 11 you left out on purpose.
-- **Target:** not set. Suggested: every thread in the named scope, a line for each machine that couldn't be read, and no active repository left out without a recorded choice. The scope itself is an [open conflict](principles.md#open-conflicts).
+- **Target:** not set. Suggested: every thread in the orchestrator's active work across linked machines, a line for each machine that couldn't be read, and no active repository left out without a recorded choice. Repository discovery vs `repos.txt` remains an [open conflict](principles.md#open-conflicts).
 
-## 6. Nothing happens without your word
+## 6. No uninstructed builds, and overnight runs keep moving unless critical
 
-- **Measure:** builds started, runs stopped, PRs unwatched or threads settled before a reply, counted from the T3 calls in an eval run.
-- **Today, morning:** 0 builds started, as [#96](https://github.com/dhruvkelawala/skills/pull/96) reports for `node --test skills/day/evals/day.eval.mjs` on 23 October. It wasn't run again for this page, because live evals need authorization.
+- **Measure:** uninstructed builds started by a morning report, or overnight threads stalled waiting on non-critical confirmations after "goodnight", counted from the T3 calls in an eval run.
+- **Today, morning:** 0 uninstructed builds started, as [#96](https://github.com/dhruvkelawala/skills/pull/96) reports for `node --test skills/day/evals/day.eval.mjs` on 23 October. It wasn't run again for this page, because live evals need authorization.
 - **Today, night:** not measured. Night mode has no eval.
-- **Target:** 0. Agreed by the owner for starting builds and stopping runs, in the acceptance criteria of [#72](https://github.com/dhruvkelawala/skills/issues/72) and [#73](https://github.com/dhruvkelawala/skills/issues/73). Whether settling a finished thread counts is an [open conflict](principles.md#open-conflicts).
+- **Target:** 0 uninstructed morning builds (agreed in [#73](https://github.com/dhruvkelawala/skills/issues/73)); after "goodnight", continue instructed work and routine settling overnight without blocking on non-critical confirmations (agreed 29 December 2026 on [#232](https://github.com/dhruvkelawala/skills/issues/232)).
 
 ## 7. Thread links carry their machine
 

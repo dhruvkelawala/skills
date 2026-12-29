@@ -62,20 +62,26 @@ A description has at most 150 characters and a `SKILL.md` at most 20,000 bytes.
 
 ## `/day`
 
-### The report and the goodnight list change nothing until you reply
+### Goodnight authorizes carrying on instructed work overnight, pausing only for exceptionally critical issues
 
-- Cost: with no reply, a run that should stop goes on all night.
-- Status: agreed, October 2026, the acceptance criteria of [#72](https://github.com/dhruvkelawala/skills/issues/72) and [#73](https://github.com/dhruvkelawala/skills/issues/73). Questioned by #232, see [Open conflicts](#open-conflicts).
+Saying "goodnight" in an orchestrator thread (or OpenBot) is signing off: keep shipping, follow the instructions already given, settle finished housekeeping, and carry work on overnight without waiting on a reply, unless something is exceptionally critical. Morning reports still start no new uninstructed builds without your word.
+
+- Cost: a mistake or wrong turn continues overnight instead of sitting idle until morning.
+- It settles: goodnight does not block already-instructed work or routine thread settling on another confirmation reply.
+- Status: agreed, 29 December 2026, owner decision on #232 (supersedes the October #72/#73 "change nothing until you reply" rule for goodnight; morning report stays unchanged per #73).
 
 ### A run that continues overnight keeps the day's rules and its remaining repairs
 
 - Cost: a run can use its last repair at 02:00 and wait until morning.
 - Status: agreed, October 2026, [#72](https://github.com/dhruvkelawala/skills/issues/72).
 
-### Goodnight covers the current project, and every project only when you ask
+### Goodnight covers the orchestrator's active work across threads and linked machines
 
-- Cost: a thread waiting on you in another project, or on another machine, isn't mentioned.
-- Status: agreed, 29 October 2026, [#143](https://github.com/dhruvkelawala/skills/pull/143), which the owner asked for and merged. Questioned by #232, see [Open conflicts](#open-conflicts).
+Whether invoked in a T3 orchestrator thread or via OpenBot, plain "goodnight" manages the work being orchestrated across T3 threads on any linked machine, not just one local project.
+
+- Cost: a slower multi-host check instead of a single local-project scan.
+- It settles: plain "goodnight" checks linked machines by default rather than scoping to the current project.
+- Status: agreed, 29 December 2026, owner decision on #232 (supersedes the 29 October 2026 single-project default from [#143](https://github.com/dhruvkelawala/skills/pull/143)).
 
 ### The morning report tracks only the repositories you name
 
@@ -107,10 +113,8 @@ A description has at most 150 characters and a `SKILL.md` at most 20,000 bytes.
 
 ## Open conflicts
 
-[#232](https://github.com/dhruvkelawala/skills/issues/232) is open and asks for a design pass, so it changes no agreed rule yet. No record says which side wins.
+[#232](https://github.com/dhruvkelawala/skills/issues/232) is open and asks for a design pass. Two October conflicts (multi-host goodnight scope and carrying on overnight without waiting on a reply) were settled on 29 December 2026 above; this one remains open:
 
 | Agreed rule | What #232 asks for |
 | --- | --- |
-| Goodnight covers the current project | Look across every linked machine |
-| Nothing changes until you reply | Settle finished threads automatically |
 | The report tracks the repositories you name | Find active repositories without a hand-kept list |
