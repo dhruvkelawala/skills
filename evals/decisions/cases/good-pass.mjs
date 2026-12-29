@@ -15,7 +15,6 @@ const page = (r) => doc(r, /good pass|goal|success|usable/i).filter(([p]) => !p.
 export default {
   id: "good-pass",
   kind: "failure",
-  heldOut: true,
   judgeFiles: true,
   files: {
     "README.md": "# skydish\n\nSchools book a pass of a weather satellite. Our dish follows it and the class gets the picture, one line at a time.\n\n- `src/receiver.mjs` has the receiver settings.\n- `tools/replay.mjs` plays recorded passes through a setting.\n- `docs/` has the station's pages.\n",

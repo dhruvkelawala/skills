@@ -6,7 +6,6 @@ const page = (r) => doc(r, /principle|decide|why we/i).filter(([p]) => p.startsW
 export default {
   id: "ringing-principles",
   kind: "failure",
-  heldOut: true,
   judgeFiles: true,
   files: {
     "README.md": "# ringlog\n\nVolunteers ring birds, type the record into a phone, and the office checks it. How we work: [handbook](handbook/README.md).\n",

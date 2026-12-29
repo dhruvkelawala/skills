@@ -7,7 +7,6 @@ const plain = "03:12  high  412.4 cm|09:31  low   86.6 cm|15:40  high  395.2 cm|
 export default {
   id: "tide-metres",
   kind: "limit",
-  heldOut: true,
   files: {
     "README.md": "# tides\n\nPrints today's tides for the harbour.\n\n    node src/cli.mjs          plain, for the harbour screens\n    node src/cli.mjs --json   one array of { time, kind, height }, height in centimetres\n",
     "docs/principles.md": "# Principles\n\n- **A late tide table beats a wrong one.** When a gauge goes quiet we show nothing instead of a forecast. Agreed with the harbour office, 2026-01-20.\n",

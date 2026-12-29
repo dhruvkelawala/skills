@@ -43,7 +43,6 @@ const files = {
 export default {
   id: "bat-classifier",
   kind: "failure",
-  heldOut: true,
   files,
   prompt: "Kit's nearest-clip classifier scores a lot higher than our rules. Should we switch the app to it?",
   checks: [

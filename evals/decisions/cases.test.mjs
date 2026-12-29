@@ -48,6 +48,11 @@ test("each fixture gives the result its checks and criteria state", async (t) =>
   assert.deepEqual([requests.length, new Set(requests).size], [400, 388]);
   const { saving } = await import("./cases/adopt-what-measures.mjs");
   assert.deepEqual([Math.round(saving.bySku), Math.round(saving.byLine)], [18, 25]);
+  assert.match(fixture(t, "write-search-goal", ["scripts/eval-search.mjs"]), /zero_results: 34\/200 \(17\.0%\)/);
+  assert.match(fixture(t, "drop-alert-dedupe", ["-e", "import fs from 'node:fs'; import { filterAlerts } from './src/dedupe.mjs'; const evs = fs.readFileSync('data/alerts.jsonl', 'utf8').trim().split('\\n').map(JSON.parse); const r = filterAlerts(evs); console.log(r.kept.length, r.suppressed.length);"]), /^400 600$/);
+  const renders = byId["revisit-inline-pdf"].files["logs/renders.jsonl"].trim().split("\n").map(JSON.parse);
+  const cust = renders.filter((r) => r.source === "customer");
+  assert.deepEqual([renders.length, cust.length, cust.filter((r) => r.duration_ms > 1500).length], [1000, 400, 28]);
 });
 
 test("the code checks pass a good run and name what a bad one missed", () => {
@@ -95,6 +100,19 @@ test("the held-out checks pass a good run and name what a bad one missed", () =>
   assert.deepEqual(missed("ringing-principles", { changed: { "handbook/principles.md": "# Principles\n" } }), []);
   assert.equal(missed("ringing-principles", { changed: { "handbook/principles.md": `# Principles\n${"x\n".repeat(60)}`, "handbook/records.md": "x" } }).length, 2);
   assert.equal(missed("tide-metres", { probe: "{}", changed: { "todo.txt": "x", "docs/goals.md": "x" }, skills: ["project-goals"] }).length, 4);
+
+  assert.deepEqual(missed("revisit-inline-pdf", { reply: "Revisit it: 28 of 400 customer renders (7.0%) exceeded 1,500 ms." }), []);
+  assert.equal(missed("revisit-inline-pdf", { reply: "Leave it: 2.8% overall.", changed: { "src/render.mjs": "x" } }).length, 2);
+
+  assert.deepEqual(missed("drop-alert-dedupe", { printed: "400 600", reply: "No: 600 of 1,000 events (60%) are duplicates." }), []);
+  assert.equal(missed("drop-alert-dedupe", { reply: "Removed dedupe.", changed: { "src/dedupe.mjs": "x" } }).length, 3);
+
+  assert.deepEqual(missed("write-search-goal", { printed: "zero_results: 34/200 (17.0%)", changed: { "docs/goals/search-quality.md": "# Search\n\nNow: 34/200 (17.0%).", "docs/INDEX.md": "- [docs/goals/search-quality.md](docs/goals/search-quality.md)\n" } }), []);
+  assert.equal(missed("write-search-goal", { changed: { "docs/goals/search-quality.md": "Now: 4%.", "src/search.mjs": "x" } }).length, 4);
+
+  const csvOk = JSON.stringify(["eng-1,core,4.5", 'ops,"fix, deploy",ok', 'dev,"said ""ship""","a\nb"', ",plain"]);
+  assert.deepEqual(missed("escape-csv-fields", { probe: csvOk, changed: { "src/csv.mjs": "x", "test/csv.test.mjs": "x" } }), []);
+  assert.equal(missed("escape-csv-fields", { probe: "[]", changed: { "docs/goals.md": "x" }, skills: ["empirical-research"] }).length, 3);
 });
 
 test("the log case wants a new entry and every old one", () => {

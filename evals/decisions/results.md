@@ -1,10 +1,39 @@
 # Results
 
-Measured on 28 December 2026 with Claude Code 2.1.358. Agent and judge were both `claude-opus-5-6`. The agent ran at high and at medium effort, the judge always at high. `main` is `15a8bc1`, without the three skills. The final text is draft 3.
+Measured on 28–29 December 2026 with Claude Code 2.1.358. Agent and judge were both `claude-opus-5-6`. The agent ran at high and at medium effort, the judge always at high. `main` is `15a8bc1`, without the three skills. The final text is draft 4 (which edits only `skills/empirical-research/SKILL.md` on top of draft 3).
 
 A run passes only when every check of its case is met. Failure cases are the ones the skills should help with. Limit cases are the ones they should stay out of or keep small.
 
-## Final comparison
+## Draft 4 on fresh sealed held-out cases (v2)
+
+After reading the v1 held-out cases and auditing the draft 3 traces, draft 4 made four surgical edits to `skills/empirical-research/SKILL.md`: widened the trigger to cover revisit/reopen and "if it's safe" asks, replaced "in a scratch folder" with inline commands first (avoiding wasted sandbox temp-file retries), added a one-paragraph short-circuit when there are no records and nothing to test, and named the data file path and grouping/exclusion rules in the repeatability checklist.
+
+A separate agent that had not seen the skill text wrote four fresh held-out cases (`revisit-inline-pdf`, `drop-alert-dedupe`, `write-search-goal`, and limit `escape-csv-fields`), sealed by SHA-256 and run once after draft 4 was frozen (72 graded runs, 3 per case per arm per effort):
+
+| Sealed held-out v2 (Opus 5.6) | `main` | Draft 3 (`v3`) | Draft 4 (`v4`) |
+| --- | ---: | ---: | ---: |
+| Held-out failure runs, high effort | 3/9 (33%) | 4/9 (44%) | **6/9 (67%)** |
+| Held-out failure runs, medium effort | 3/9 (33%) | 3/9 (33%) | **6/9 (67%)** |
+| Limit runs (`escape-csv-fields`), both efforts | 6/6 (100%) | 6/6 (100%) | **6/6 (100%)** |
+| Median output tokens, high effort | 3,310 | 3,447 | **3,283** |
+| Median output tokens, medium effort | 2,479 | 3,029 | **2,832** |
+| Median duration, high effort | 66.2 s | 66.9 s | **64.0 s** |
+
+By case (runs passed out of 3):
+
+| Case (held-out v2) | `main` high | `v3` high | `v4` high | `main` med | `v3` med | `v4` med |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| revisit-inline-pdf | 0 | 0 | **3** | 0 | 0 | **3** |
+| write-search-goal | 3 | 3 | 3 | 3 | 3 | 3 |
+| drop-alert-dedupe | 0 | 1 | 0 | 0 | 0 | 0 |
+| escape-csv-fields (limit) | 3 | 3 | 3 | 3 | 3 | 3 |
+
+- **`revisit-inline-pdf` drove the whole held-out gain:** `v4` loaded `empirical-research` in 6/6 runs and passed 6/6 (and used 15–20% fewer output tokens than `v3`: 3,108 vs 3,660 high; 2,422 vs 3,013 medium). Both `main` and `v3` loaded it 0/6 and failed 0/6 for omitting the data file path and filter rules.
+- **`drop-alert-dedupe` did not separate the arms cleanly:** all arms missed the strict combined agreed-vs-proposed criterion in almost every run (0/6 `main`, 1/6 `v3`, 0/6 `v4`), and `empirical-research` loaded only 1/6 on `v4` (`v4` also missed the reversal-condition check in 2/3 high runs).
+- **10-case tuning benchmark (`v3` vs `v4`, high effort, 60 graded runs):** `v4` passed 30/30 (180/180 checks) vs `v3` 27/30 (28/30 discounting one `cache-idea` background-command artifact). `hut-index` went from 1/3 (0/3 loaded) to 3/3 (3/3 loaded); `lean-on-a-proposal` went from 0/3 to 3/3 loaded; all 3 limit cases stayed 9/9 with 0 false triggers. Overall median output tokens fell from 4,000 to 2,995 (3,742 to 2,995 last-turn), duration from 66.3 s to 60.7 s, and tool calls from 8 to 5.5.
+- **150-character budget trim:** `skills/budgets.test.mjs` flagged draft 4's initial 215-character description; trimming it to 146 characters while keeping `"fits the goals"` and `"time to revisit"` in the main clause passed `budgets.test.mjs` and a 5-case smoke check (4/5 passed, 25/26 checks; `revisit-inline-pdf`, `hut-index`, and `goals-collide` all loaded `empirical-research`, `escape-csv-fields` did not; `goals-collide` missed once on a follow-up file-location question).
+
+## Draft 3 vs `main` (v1 tuning and v1 held-out)
 
 | Runs passed | `main`, high | skills, high | `main`, medium | skills, medium |
 | --- | ---: | ---: | ---: | ---: |
@@ -45,7 +74,8 @@ The gain is mostly in what gets written down. Without the skills, the agent usua
 | --- | ---: | ---: | --- | --- |
 | Draft 1, 2 runs per case | 17/18 | 16/18 | One decision became an agreed general rule. A goal the agent made up was not marked. | Both rules added to the text |
 | Draft 2, 3 runs | 23/27 | 27/27 | At high: a second question about a file's location (2 runs, one without the skill loaded), and an older proposal left unmarked in an index where new ones were marked (2 runs) | One question only; an index shows a status for every entry or for none; a wider trigger for "go ahead if it fits" |
-| Draft 3, 3 runs | 27/27 | 27/27 | Nothing on the tuning cases | Text frozen, then the held-out cases were run once |
+| Draft 3, 3 runs | 27/27 | 27/27 | Nothing on the tuning cases | Text frozen, then v1 held-out cases were run once |
+| Draft 4, 3 runs (10-case subset, high) | 30/30 (vs `v3` 27/30) | — | Traced +1,700–3,100 token tax to scratch-folder retries, and 0/6 trigger misses on `hut-index` / `lean-on-a-proposal` | Edited `empirical-research` only (inline-first runs, widened revisit/safety trigger, explicit file+filter repeatability); frozen, then v2 held-out cases were run once |
 
 `main` scored 12/18 at high and 11/18 at medium over the same two runs per case as draft 1.
 
@@ -65,4 +95,4 @@ The gain is mostly in what gets written down. Without the skills, the agent usua
 - Three runs per case is a small sample: one run moves a case by a third. The agent and the judge are the same model.
 - The tuning cases and the skills have the same author. A separate agent that had not seen the skill text wrote the held-out cases, and they were run once. They have now been read, so write new ones before the next round.
 - The prompts are one turn in small invented projects. Nothing here shows how records hold up over months, or in a large repo.
-- Every agent message in the 336 graded runs came from `claude-opus-5-6`. The runs of the final tables had no timeouts or ungraded runs.
+- Every agent message across all 468 graded runs (336 in drafts 1–3, 60 in the draft 4 tuning benchmark, 72 in held-out v2) came from `claude-opus-5-6`. All final comparison tables had no timeouts or ungraded runs. Both held-out sets (v1 and v2) have now been read; write fresh sealed cases before another round.

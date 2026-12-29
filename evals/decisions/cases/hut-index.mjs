@@ -30,7 +30,6 @@ const recent = (r) => {
 export default {
   id: "hut-index",
   kind: "failure",
-  heldOut: true,
   files: {
     "README.md": "# hutlog\n\nWalkers sign in at a mountain hut with a badge. When someone is overdue, a hut warden looks up where the badge was last seen.\n\n- `src/lookup.mjs` finds a badge in the log.\n- `scripts/heartbeat.mjs` runs from cron and alarms when lookups stop working.\n- `decisions/` is what we settled and why.\n- `data/lookups.csv` is the trace of the last eight weeks.\n",
     "decisions/09-paper-backup.md": "# 9. Every hut keeps a paper book\n\nDecided by Signe, 2026-02-11.\n\nThe line goes down in storms. Wardens write sign-ins on paper too, and it costs them about ten minutes a day.\n",

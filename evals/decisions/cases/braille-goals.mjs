@@ -16,7 +16,6 @@ const page = (r) => r.changed["docs/goals.md"] ?? "";
 export default {
   id: "braille-goals",
   kind: "failure",
-  heldOut: true,
   judgeFiles: true,
   files: {
     "README.md": "# dots\n\nTurns school books into braille and embosses them.\n\n- `src/translate.mjs` turns text into braille cells. 96.4% of words come out right.\n- `src/emboss.mjs` lays the cells out on sheets for the embosser.\n\nGoals: [docs/goals.md](docs/goals.md). Paper: [docs/paper.md](docs/paper.md).\n",
