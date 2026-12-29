@@ -5,130 +5,131 @@ description: Use for /day morning or /day night, a goodnight or wrap-up, or a re
 
 # Day
 
-The day has two fixed anchors, a morning report and a goodnight check, and this skill owns both. For the morning report, `/day morning`, which a 10:00 scheduled task sends, follow [morning.md](morning.md). This file covers the goodnight check, which is night mode.
+The day has two fixed anchors, a morning report and a goodnight check, and this skill owns both. For `/day morning`, follow [morning.md](morning.md). This file covers `/day night`, also triggered by saying "goodnight" in a T3 orchestrator thread or OpenBot.
 
-Invoke as `/day night`, or say "goodnight". The check covers the project this thread is in. It covers every project only when the message that starts it asks for all of them, as in `/day night all`, "goodnight all" or "check every project". The T3 tools see the threads of the T3 server this thread runs on, so start the check from a thread in the project to check, on the machine where T3 runs new threads.
+Goodnight covers active work across T3 threads on this host and every reachable linked environment, not just one local project. Narrow it only when the user asks (such as `/day night here` or a named project). Saying "goodnight" authorizes carrying on instructed work and settling finished housekeeping overnight, pausing only for critical exceptions that need a call.
 
-The user often reads the list on a phone. Put the answer first, and link each thread as `[title](t3-thread://v1/<threadId>)` with the `threadId` exactly as T3 returns it, so it opens in T3. Every link goes to a T3 thread or a web page, never to a local file or localhost.
+The user often reads the summary on a phone. Put the answer first, use the exact `link` T3 returns for every thread (carrying its environment ID), and never link local files or localhost. Present the same compact summary shape in T3 threads and OpenBot.
 
 ## When a turn may end
 
-The morning report runs from a scheduled task, and the goodnight reply is often the user's last message of the night, so nobody is watching to nudge a stalled turn on. A reply with no tool call ends the turn. End it only at one of these points:
+A reply with no tool call ends the turn. End it only at one of these points:
 
-- Morning: the report is posted ([morning step 3](morning.md#3-post-the-report)), or the builds a reply named have started and their reply lines are posted ([morning step 4](morning.md#4-start-the-builds-the-reply-names)).
-- Night: the list is posted ([step 4](#4-post-the-list-and-wait)), or every stop is done, the night record is written and the reply is posted ([step 5](#5-act-on-the-reply)).
-- A reply leaves a line unclear, and you ask about that line.
+- Morning: the report is posted ([morning step 3](morning.md#3-post-the-report)), or the builds a reply named have started and their links are posted ([morning step 4](morning.md#4-start-the-builds-the-reply-names)).
+- Night: finished threads are settled, the night record is written, and the summary is posted ([step 4](#4-post-the-compact-summary)); or every confirmed stop is done, the night record is updated, and the reply is posted ([step 5](#5-act-on-the-reply)).
+- A reply leaves a line unclear, and you ask about that line once.
 
-Each step's **Complete when** line is the checklist. Until the step's line holds, make the next tool call instead of ending on a summary that announces the next step, an offer to go on, a list of choices that block nothing, or a pause that only feels like a good place to report. A prep child or guide that is still running is a wait inside morning step 3, not a stop. A script error, a timeout or a failed read is not a stop either: give it the line the step says, and carry on.
+Until the current step's **Complete when** line holds, make the next tool call. A failed host read, script error, or timeout is not a stop: record an explicit failure line and carry on.
 
-## 1. Gather the threads
+## 1. Gather the fleet
 
-1. Call `t3_thread_list` with `settled: false` and no `projectId`. It lists this thread's project, and returns that `projectId` and this thread's `currentThreadId`. When the check covers every project, list them with `t3_project_list` and call `t3_thread_list` with each `projectId` and `settled: false`. Follow `nextCursor` until it is null. Leave out this thread and archived threads. Subagent threads stay out, since their parent stands for them.
-2. Read each thread with `t3_thread_read`, keeping its status, `activeRunId`, `pendingRequestCount`, `branch`, `worktreePath`, `pullRequests`, `updatedAt` and its last few messages. When the thread is an `/issue-to-pr` build, its run record at `~/.agent/issue-to-pr/<repo>/<issue>.md` gives its `stage` and `repairs`.
-3. Put each thread in the first group that fits:
-   - **Runs** keep working tonight without the user. A turn is `preparing`, `queued`, `starting` or `running`, or the thread watches an open PR, which its last message says.
-   - **Waiting on you** threads need the user's move next. A request is pending, the status is `waiting`, or the last message asks for the user's word, such as an answer, a review, "land", "post", "more" or a one-way door.
-   - **Gone quiet** threads stopped without finishing and without asking. The status is `failed` or `interrupted`, or the last message ends partway through the work.
-   - **Done** threads finished with nothing asked of the user, such as an answer given or a PR merged.
+1. Call `t3_environment_links`, then call `t3_environment_read` in parallel for self (omit `environmentId`) and every reachable linked environment. Record each host's label, `environmentId`, `platform` (`os`, `machine`), and `machine` (`diskFreeGb`, `pressure`). Record any unreachable or expired link as a failed reading so it appears in the summary instead of vanishing.
+2. On each reachable environment, call `t3_thread_list` with `allProjects: true`, `settled: false`, `archived: false`, and `excludeLocalSubagents: true` (passing `environmentId` on remote hosts). Follow `nextCursor` until it is null. Skip this thread. When the user explicitly narrowed scope to one project or host, filter accordingly.
+3. Read each returned thread with `t3_thread_read` (passing `environmentId` on remote hosts), keeping its verbatim `link`, `status`, `activeRunId`, `pendingRequestCount`, `snoozed`, `snoozedUntil`, `pullRequests`, `branch`, `worktreePath`, `updatedAt`, and last few messages. For local `/issue-to-pr` or `/issue-to-main` builds, check `~/.agent/issue-to-pr/<repo>/<issue>.md` or `~/.agent/issue-to-main/<repo>/<issue>.md` for `stage` and `repairs`.
+4. Place each thread in the first bucket that fits:
+   - **Done (auto-settle):** finished with nothing asked of the user (answered question, merged PR, or completed work with `pendingRequestCount === 0` and no active run).
+   - **Snoozed / parked:** `snoozed: true`, passive scheduled threads parked for another day, or stale/quiet PR-watch threads waiting on external events with no error. Never mix these into live builds or urgent decisions.
+   - **Healthy run:** active turn (`preparing`, `queued`, `starting`, `running` updated within the last hour) or active PR watch with no verified cause to stop.
+   - **Stop candidate:** a run with a verified live cause to stop — `running` over an hour with no update, named as the biggest cause of host strain, or live sleep check proves its host will sleep tonight.
+   - **Urgent decision:** `pendingRequestCount > 0`, `status === "waiting"`, or the last message asks for a timely user move (merge/"land", review, one-way door, or a blocked run needing an answer).
+   - **Gone quiet:** `failed`, `interrupted`, or ended partway through work without finishing or asking.
 
-   A snoozed thread is listed only as a run, since the user put its questions off. A turn that has run for over an hour with no update has also gone quiet. Keep it under runs, and say so in its reason. A thread that watches an open PR is idle between PR events by design, and stays a run.
+**Complete when:** every linked host is read or recorded as unreachable, and every unsettled thread in scope (apart from this one) is in exactly one bucket.
 
-**Complete when:** every active thread in the projects the check covers, apart from this one, is in exactly one group.
+## 2. Check fleet strain and live sleep state
 
-## 2. Check the strain
+1. **Fleet strain.** From step 1's `t3_environment_read` results, flag any host whose `machine.diskFreeGb < 50`, `machine.pressure.memory !== "none"`, or `machine.pressure.disk !== "none"`.
+2. **Local strain detail.** Run `node <skill-dir>/scripts/strain.mjs` (timeout >= 6 min) only when the local host crosses that threshold or local `t3_environment_read` failed. It names the biggest folder or app when disk is under 50 GB free or memory pressure is at warning or worse, and exits 2 on a failed reading.
+3. **Live sleep check before suggesting any laptop stop.** Never mark a run as a stop candidate just because its host has `platform.machine === "laptop"`.
+   - On the local host, if it is a laptop with active runs, run `node <skill-dir>/scripts/sleep.mjs`. It checks `pmset -g` and `pmset -g assertions` on macOS, or `systemctl is-enabled sleep.target` and `systemd-inhibit --list` on Linux, and prints `{"sleeps": true|false|null, "reason": "..."}`. Mark runs as stop candidates only when `"sleeps": true`. Keep them as healthy runs when `"sleeps": false`. When `"sleeps": null` (exit 2), keep them running and add a `"sleep state unknown"` line with the reason.
+   - On a remote laptop with active runs whose sleep settings cannot be checked live from here, keep the runs healthy and add a `"sleep state unknown"` line naming that host.
 
-Run `node <skill-dir>/scripts/strain.mjs` with a command timeout of at least 6 minutes, where `<skill-dir>` is the folder holding this file. On a full disk, finding the biggest folder can take over 4 minutes. The script gives up on that search at 5 minutes and still reports the free space. It prints the strain line only when the volume holding the home folder has under 50 GB free or memory pressure is at warning or worse, naming the biggest cause of each, and prints nothing otherwise. When it exits with code 2, a reading failed, so add one line saying the strain check could not run, with its error.
+A run that continues overnight keeps the day's rules and its remaining repairs. It gets no separate night budget.
 
-**Complete when:** the script has exited, and you hold its line, nothing, or the line saying it could not run.
+**Complete when:** every strained host, failed reading, and laptop sleep check (or `"sleep state unknown"` note) is recorded, and every stop candidate has a verified live reason.
 
-## 3. Suggest continue or stop
+## 3. Auto-settle done threads and write the night record
 
-Give each run a suggestion and a reason short enough to check at a glance:
+1. Call `t3_thread_organize` with `action: "settle"` (passing `environmentId` on remote hosts) on each **Done** thread. Keep any error as a failed line instead of claiming it settled.
+2. Write the [night record](#the-night-record) now, even when nothing needs a reply, recording settled threads, healthy continuing runs, and any stop candidates suggested.
 
-- **stop** when the run needs a machine or service that sleeps overnight, such as a laptop, a network only that laptop joins, a device or simulator on it, or a service that shuts down at night. Name what it needs.
-- **stop** when the run has gone quiet, or when the strain line names it as the biggest cause.
-- **continue** when the run can finish without the user. Say what is left, such as "CI running, 7 repairs left".
+**Complete when:** every done thread got a settle call (or recorded error) and the night record holds the settled count, continuing runs, and any stop suggestions.
 
-A run that continues keeps the day's rules and its remaining repairs. It gets no separate night budget.
+## 4. Post the compact summary
 
-**Complete when:** every run has a suggestion and a reason.
-
-## 4. Post the list and wait
-
-Post the list in this shape. The first line names what the check covers: the project's title from `t3_project_list`, or "all projects". When it covers all projects, put each thread's project title after its link. Number every listed thread in one sequence, so the user can change any line by its number. Leave out an empty group, the done line when nothing is done, and the strain line when the script printed nothing.
+Collapse healthy runs, snoozed/parked threads, and settled threads into summary counts. Number only exceptions that need attention (**Stop candidates**, **Urgent decisions**, **Gone quiet**) in one sequence `1..k`, with each thread's verbatim T3 `link` and host label. Omit empty groups and zero counts. Always include explicit lines for strained hosts, unreachable hosts, settle failures, or `"sleep state unknown"` notes.
 
 ```md
-Goodnight in app. 3 runs: 2 continue, 1 stop. 1 waits on you, 1 went quiet.
+Goodnight across 4 hosts. 5 healthy runs continuing, 3 snoozed/parked, 4 settled. 2 need your call.
 
-Runs
-1. continue · [Build #63: thread per build](t3-thread://v1/<threadId>) · PR #81 waiting on CI, 7 repairs left
-2. continue · [Build #64: brief and recap](t3-thread://v1/<threadId>) · building criterion 2 of 3, 10 repairs left
-3. stop · [Error spike in checkout](t3-thread://v1/<threadId>) · reads prod through a laptop that sleeps tonight
+Stop candidates
+1. stop · [Error spike in checkout](<verbatim t3 link>) · laptop-host · pmset sleep is 15 min with no wake assertion
 
-Waiting on you
-4. [Build #60: ticket skill](t3-thread://v1/<threadId>) · PR #79 is clean and waits for "land"
+Urgent decisions
+2. [Build #60: ticket skill](<verbatim t3 link>) · build-host · PR #79 is clean and waits for "land"
 
-Gone quiet
-5. [Explain the cache layer](t3-thread://v1/<threadId>) · failed 3 h ago on a rate limit
+Strain: build-host has 38 GB free on disk, biggest ~/Library (300 GB, of which ~/Library/Developer 120 GB).
+Unreadable: offline-host (unreachable).
 
-Done: 6 threads with nothing asked of you.
-Strain: 38 GB free on disk, biggest ~/Library (300 GB, of which ~/Library/Developer 120 GB).
-
-Reply "yes", or change a line, such as "stop 1" or "continue 3".
+Reply "yes" to apply stops, or e.g. "continue 1", "stop 2". Healthy runs keep going either way.
 ```
 
-Then end the turn. The list changes nothing, and every stop, unwatch and record waits for the reply. With no reply, every run goes on under the day's rules, and the threads that wait on the user wait until morning.
+When 0 items need a call, omit the numbered sections and reply prompt, and end with `Nothing needs your call — carrying on overnight.` Do not block on `"yes"` when nothing is critical. When stop candidates exist, wait for confirmation before stopping them while healthy runs keep going.
 
-**Complete when:** the list is posted and no thread has been touched.
+**Complete when:** the compact summary is posted and no run has been stopped without confirmation.
 
 ## 5. Act on the reply
 
 Read the reply against the numbered list:
 
-- "yes" takes every suggestion.
-- A change names lines by number and wins over the suggestion, as in "stop 1", "continue 3" or "yes, but stop 2". Any listed thread can be stopped. "continue" on a line that is not a run changes nothing.
-- When the reply leaves a line unclear, ask about that line once, and act on nothing until the answer comes.
+- `"yes"` applies every suggested stop.
+- Overrides name lines by number and win over suggestions (`"continue 1"`, `"stop 2"`, `"yes, but continue 1"`). Any listed run can be stopped; `"continue"` on a non-run changes nothing.
+- When a line is unclear, ask about that line once and act on nothing until answered.
 
-Stop each run marked stop, as [Stop a run](#stop-a-run) says, and write the [night record](#the-night-record). Then reply with one line per stopped run, saying where it stopped, and one count for the runs that continue.
+Stop each confirmed run ([Stop a run](#stop-a-run)), update the [night record](#the-night-record) with the stops and the user's reply against each suggestion, and reply with one line per stopped run plus the count still continuing.
 
-**Complete when:** every line marked stop has been stopped, the night record holds every stopped and continuing run, and the reply is posted.
+**Complete when:** every confirmed stop has run, the night record records both stops and suggestion overrides, and the reply is posted.
 
 ## Stop a run
 
-Stop each thread marked stop in these moves, in this order:
+For each thread marked stop, pass its `environmentId` (omitted for self) on every T3 call:
 
-1. **Read it again.** Call `t3_thread_read`, since the reply can come long after the list. Its `pullRequests` and `activeRunId` may have changed, and the next moves use this read.
-2. **Unwatch.** Call `unwatch_pull_request` with the `threadId` and the `url` of each PR in its `pullRequests`, so no PR event wakes the thread again. The PR stays linked to the thread.
-3. **Interrupt.** When the thread has an `activeRunId`, call `t3_thread_interrupt` with the `threadId`, that `runId`, `reason: "Stopped by the goodnight check. Say \"go on\" to restart."` and `clientRequestId: "day-stop-<runId>"`. With the run and the request ID fixed, a retried call interrupts that run once.
+1. **Read it again.** Call `t3_thread_read` to get current `pullRequests`, `activeRunId`, and verbatim `link`.
+2. **Unwatch.** Call `unwatch_pull_request` with `threadId` and each PR `url` in `pullRequests` (PR stays linked).
+3. **Interrupt.** When `activeRunId` is set, call `t3_thread_interrupt` with `threadId`, `runId: activeRunId`, `reason: "Stopped by the goodnight check. Say \"go on\" to restart."`, and `clientRequestId: "day-stop-<runId>"`. Then call `t3_thread_wait` for 60 s. If one more read still shows it running, mark it `"still stopping"`.
+4. **Save where it stopped.** On the local host, inspect `worktreePath` (or the project's `workspaceRoot` from `t3_project_list`) with `git -C <checkout> rev-parse --short HEAD` and `git -C <checkout> status` for head, uncommitted file count, and any in-progress rebase/merge/cherry-pick (or `"no git checkout"`). On a remote host, record `<host> remote checkout` plus the thread's `branch` and last stage/message.
+5. **Record** it under `## Stopped` in the night record.
 
-   Then call `t3_thread_wait` with the same `runId` and a 60 second timeout, and check that the run ended as `interrupted`, `completed`, `failed` or `cancelled`. When the wait times out and one more read shows that run still going, mark the thread "still stopping" in the record and in the reply.
-4. **Save where it stopped.** Read its checkout, which is its `worktreePath`, or its project's `workspaceRoot` from `t3_project_list` when it has none. Run `git -C <checkout> rev-parse --short HEAD` and `git -C <checkout> status`, keeping the head, the count of uncommitted files, and any rebase, merge or cherry-pick that `git status` names as in progress. When the checkout is not a git repository, its record line says "no git checkout" in place of the branch and head. The checkout keeps the files as they are, and the thread picks them up when it restarts. Take where it stopped from its last message, or from its run record's `stage`, in one line.
-5. **Record** it in the night record.
-
-**Complete when:** each stopped thread's run has ended or is recorded as still stopping, each of its PRs got an unwatch call, and the night record has its line.
+**Complete when:** each stopped run ended (or is marked `"still stopping"`), its PRs are unwatched, and the night record has its line.
 
 ## The night record
 
-The night record is `~/.agent/day/night-<YYYY-MM-DD>-<HHMM>.md`, written when the reply is acted on. When a record from the last 12 hours exists, add to it instead, so goodnights in several projects, or a second one in the same project, keep every stop in the record the morning reads.
+Store at `~/.agent/day/night-<YYYY-MM-DD>-<HHMM>.md`. When a record from the last 12 hours exists, append to it instead. Always use verbatim T3 `link`s.
 
 ```md
 # Night record, <YYYY-MM-DD> <HH:MM>
 
-## Stopped
-- <ISO time with offset> · [<title>](t3-thread://v1/<threadId>) · PRs <urls, or none> · <branch> at <short sha>, <n> uncommitted files<, rebase in progress> · stopped at: <one line><, still stopping>
+## Settled
+- <ISO time with offset> · [<title>](<verbatim t3 link>) · <host>
 
 ## Continued
-- <ISO time with offset> · [<title>](t3-thread://v1/<threadId>) · <the reason it continued>
+- <ISO time with offset> · [<title>](<verbatim t3 link>) · <host> · <status or reason>
+
+## Suggested
+- <ISO time with offset> · stop · [<title>](<verbatim t3 link>) · <host> · <verified reason> · reply: <accepted | continued | pending>
+
+## Stopped
+- <ISO time with offset> · [<title>](<verbatim t3 link>) · <host> · PRs <urls, or none> · <branch at sha, n uncommitted files | remote checkout> · stopped at: <one line><, still stopping>
 ```
 
-The morning report lists the stopped lines of the newest record from the last 24 hours whose threads have not run since ([morning step 2](morning.md#2-gather-the-rest)). A run stopped on an earlier night and never restarted shows up as gone quiet in the next goodnight check that covers its project.
+The morning report lists `## Stopped` lines from the newest record within 24 hours whose threads have not run since ([morning step 2](morning.md#2-gather-the-rest)).
 
 ## "go on"
 
-"go on" with a line number or a thread, said here or in the morning report's thread, restarts a stopped run. Send the thread a message with `t3_thread_send` and `mode: "auto"`:
+`"go on"` with a line number or thread restarts a stopped run. Extract the target `environmentId` and `threadId` from its `t3-thread://v2/<environmentId>/<threadId>` link (omitting `environmentId` for self or legacy `v1` links), and call `t3_thread_send` with `mode: "auto"`:
 
 ```text
 go on: the goodnight check stopped this run at <time>, at <where it stopped>. Continue from there, and watch <PR url> again if you were watching it.
 ```
 
-Reply with the thread's link. Said in the stopped thread itself, "go on" is that thread's own word, and the interrupt reason tells it why it stopped.
+Reply with the thread's verbatim `link`.
