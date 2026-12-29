@@ -3,8 +3,8 @@
 //
 // Public seam: sleepState({ platform, run }) -> Promise<{ sleeps: boolean | null, reason: string }>
 //   sleeps: false when system sleep is disabled or held by an active wake assertion/inhibitor;
-//   sleeps: true only when sleep is enabled and no active system-sleep assertion/blocker was found;
-//   sleeps: null when the host's sleep settings cannot be read or parsed.
+//   sleeps: true only when an active idle-sleep policy is proven and no persistent wake assertion holds it;
+//   sleeps: null when the host's sleep policy cannot be read, parsed, or established.
 //
 // CLI: node sleep.mjs -> prints JSON; exit 0 when known, 2 when unknown (sleeps: null).
 
@@ -21,7 +21,6 @@ const DARWIN_IDLE_TYPES = new Set(["PreventUserIdleSystemSleep", "NoIdleSleepAss
 const TRANSIENT_ASSERTION_OWNERS = new Set(["powerd"]);
 // Timeouts shorter than 4 hours (e.g. 300s agent turn caffeinate) do not keep a laptop awake overnight.
 const OVERNIGHT_TIMEOUT_SECS = 4 * 60 * 60;
-const ACTIVE_LINUX_TARGETS = new Set(["static", "enabled", "enabled-runtime", "indirect", "generated"]);
 const KNOWN_INHIBIT_SCOPES = new Set([
   "shutdown",
   "sleep",
@@ -183,8 +182,11 @@ async function linuxSleep(run) {
     if (blockers.length) return { sleeps: false, reason: `sleep inhibited (${blockers.join(", ")})` };
     if (unparsedInhibit) return { sleeps: null, reason: "sleep state unknown (unparseable systemd-inhibit output)" };
   }
-  if (ACTIVE_LINUX_TARGETS.has(targetState) && inhibitOut !== null) {
-    return { sleeps: true, reason: `sleep.target is ${targetState} with no blocking sleep inhibitor` };
+  if (targetState && inhibitOut !== null) {
+    return {
+      sleeps: null,
+      reason: `sleep state unknown (sleep.target is ${targetState} with no blocking sleep inhibitor; idle-suspend policy not established)`,
+    };
   }
   const detail = [targetError, inhibitError].filter(Boolean).join("; ") || `sleep.target=${targetState ?? "unreadable"}`;
   return { sleeps: null, reason: `sleep state unknown (${detail})` };

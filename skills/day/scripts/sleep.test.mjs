@@ -181,7 +181,7 @@ test("Linux reports sleeps: false when sleep.target is masked or a block inhibit
   assert.match(weakBlock.reason, /media-player/);
 });
 
-test("Linux reports sleeps: true when sleep.target is active and only delay inhibitors exist", async () => {
+test("Linux reports sleeps: null when sleep.target is static and only delay inhibitors exist because idle-suspend policy is not established", async () => {
   const res = await sleepState({
     platform: "linux",
     run: machine({
@@ -190,8 +190,9 @@ test("Linux reports sleeps: true when sleep.target is active and only delay inhi
         "Unattended Upgrades Shutdown 0 root 1545 unattended-upgr shutdown Stop ongoing upgrades delay\n",
     }),
   });
-  assert.equal(res.sleeps, true);
-  assert.match(res.reason, /no blocking sleep inhibitor/);
+  assert.equal(res.sleeps, null);
+  assert.match(res.reason, /unknown/i);
+  assert.match(res.reason, /idle-suspend policy not established/);
 });
 
 test("unreadable commands, unparseable output, or unsupported platforms return sleeps: null instead of assuming sleep", async () => {
