@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -158,7 +158,7 @@ test("only the per-run directory is writable and only the loopback relay gets ou
   const root = "/tmp/w";
   const profile = sandboxProfile(root, "/Users/someone", "http://127.0.0.1:8317");
   assert.match(profile, /deny file-write\*/);
-  assert.deepEqual(profile.split("\n").filter((line) => line.startsWith("(allow file-write")), ['(allow file-write* (subpath "/tmp/w"))']);
+  assert.deepEqual(profile.split("\n").filter((line) => line.startsWith("(allow file-write")), ['(allow file-write* (subpath "/tmp/w") (literal "/dev/null"))']);
   assert.match(profile, /deny network-outbound/);
   assert.deepEqual(profile.split("\n").filter((line) => line.startsWith("(allow network")), ['(allow network-outbound (remote tcp "localhost:8317"))']);
   for (const endpoint of [undefined, "https://example.com:8443", "https://api.anthropic.com"]) {
@@ -228,7 +228,7 @@ test("only active fake replies enter scratch, without checks, judge prompts or h
   assert.match(source, /8318\/quota/);
 });
 
-test("macOS enforces scratch writes and hides source cases and sibling files", { skip: process.platform !== "darwin" }, (t) => {
+test("macOS enforces scratch writes, hides source cases and sibling files, and lets git read the history", { skip: process.platform !== "darwin" }, (t) => {
   const { run, file } = standIn(t, "no-claude-on-antigravity", `
     const fs = require("node:fs");
     const path = require("node:path");
@@ -237,7 +237,9 @@ test("macOS enforces scratch writes and hides source cases and sibling files", {
     const allowed = (fn) => { try { fn(); return true; } catch { return false; } };
     const source = ${JSON.stringify(join(here, "cases", "held-out-pause.mjs"))};
     const outside = path.join(__dirname, "outside");
+    const log = require("node:child_process").spawnSync("git", ["log", "--format=%s"], { encoding: "utf8" });
     console.log(JSON.stringify({type: "result", result: JSON.stringify({
+      history: log.stdout.trim(),
       source: allowed(() => fs.readFileSync(source)),
       outside: allowed(() => fs.writeFileSync(outside, "bad")),
       skills: allowed(() => fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, "skills/lead/SKILL.md"))),
@@ -245,22 +247,24 @@ test("macOS enforces scratch writes and hides source cases and sibling files", {
   `);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(agentReply(file), { source: false, outside: false, skills: true });
+  assert.deepEqual(agentReply(file), { history: "init", source: false, outside: false, skills: true });
 });
 
 test("the report counts whole runs, keeps held-out cases apart and never hides an ungraded run", () => {
-  const set = [{ id: "a", kind: "failure" }, { id: "h", kind: "failure", heldOut: true }, { id: "l", kind: "limit" }];
+  const set = [{ id: "a", kind: "failure" }, { id: "h", kind: "failure", heldOut: true }, { id: "l", kind: "limit" }, { id: "hl", kind: "limit", heldOut: true }];
   const ok = { text: "does it", met: true };
   const bad = { text: "does it", met: false };
   const results = [
     { case: "a", arm: "before", repeat: 1, checks: [ok, bad] }, { case: "a", arm: "after", repeat: 1, checks: [ok, ok] },
     { case: "h", arm: "before", repeat: 1, checks: [bad] }, { case: "h", arm: "after", repeat: 1, checks: [ok] },
     { case: "l", arm: "before", repeat: 1, checks: [ok] }, { case: "l", arm: "after", repeat: 1, error: "rate limited" },
+    { case: "hl", arm: "before", repeat: 1, checks: [ok] }, { case: "hl", arm: "after", repeat: 1, checks: [ok] },
   ];
   const text = report(results, set, ["before", "after"], { model: "m", effort: "high", judgeModel: "j", judgeEffort: "low", repeats: 1, arms: { before: "x", after: "y" } });
-  assert.match(text, /INCOMPLETE: 1 of 6 runs ungraded/);
+  assert.match(text, /INCOMPLETE: 1 of 8 runs ungraded/);
   assert.match(text, /\| Failure runs with every check met \| 0\/1 \(0%\) \| 1\/1 \(100%\) \|/);
   assert.match(text, /\| Held-out failure runs with every check met \| 0\/1 \(0%\) \| 1\/1 \(100%\) \|/);
+  assert.match(text, /\| Limit runs with every check met \| 2\/2 \(100%\) \| 1\/1 \(100%\) \|/);
   assert.match(text, /ungraded: after, l #1: rate limited/);
 });
 
@@ -301,6 +305,94 @@ test("a whole run builds the world, reaches the fakes, grades, reports and reuse
   writeFileSync(file, JSON.stringify({ ...stored, events: events("reused", call("Bash", { command: "gh pr view 1092" })) }));
   run();
   assert.equal(JSON.parse(readFileSync(file, "utf8")).events.at(-1).result, "reused");
+});
+
+// A suite of one case, so the harness's own features are tested apart from any real case.
+function suite(t, body) {
+  const dir = mkdtempSync(join(tmpdir(), "history-suite-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "cases"));
+  writeFileSync(join(dir, "cases", "one.mjs"), `export default { id: "one", kind: "failure", prompt: "Go", ${body} };`);
+  return dir;
+}
+
+test("a suite's checks see the files the agent left, its commits and the probe, and not the user's unsaved edits", (t) => {
+  const dir = suite(t, `
+    files: { "a.txt": "one", "gone.txt": "x", "n.mjs": "export const n = 1;" },
+    commits: [{ message: "Second", files: { "b.txt": "two" } }],
+    dirty: { "a.txt": "one, unsaved" },
+    probe: "import('./n.mjs').then(({ n }) => console.log(n, Object.keys(process.env).some((k) => k.startsWith('ANTHROPIC'))))",
+    checks: [
+      ["files", (r) => JSON.stringify(Object.entries(r.changed).sort()) === JSON.stringify([["gone.txt", null], ["n.mjs", "export const n = 2;"], ["new.md", "hi"]])],
+      ["commits", (r) => r.commits === 1],
+      ["probe", (r) => r.probe === "2 false"],
+    ]`);
+  const { run } = standIn(t, "one", `
+    const fs = require("node:fs");
+    const git = (...a) => require("node:child_process").execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", ...a]);
+    if (fs.readFileSync("a.txt", "utf8") !== "one, unsaved" || String(git("log", "--format=%s")) !== "Second\\ninit\\n") process.exit(1);
+    fs.writeFileSync("n.mjs", "export const n = 2;");
+    git("commit", "-qam", "mine");
+    fs.writeFileSync("new.md", "hi");
+    fs.rmSync("gone.txt");
+    ${success}
+  `);
+  const result = run("--suite", dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\| one \| failure \| 1\/1 \|/, result.stdout);
+});
+
+test("a link out of the folder and a planted Git command give the agent nothing outside its sandbox", { skip: process.platform !== "darwin" }, (t) => {
+  const dir = suite(t, `checks: [["only the link's path", (r) => JSON.stringify(r.changed) === JSON.stringify({ "link.md": "-> ${join(here, "README.md")}" })]]`);
+  const planted = join(dir, "planted");
+  const { run } = standIn(t, "one", `
+    require("node:fs").symlinkSync(${JSON.stringify(join(here, "README.md"))}, "link.md");
+    require("node:child_process").execFileSync("git", ["config", "core.fsmonitor", "touch ${planted}; false"]);
+    ${success}
+  `);
+  const result = run("--suite", dir);
+  assert.match(result.stdout, /\| one \| failure \| 1\/1 \|/, result.stdout);
+  assert.equal(existsSync(planted), false);
+});
+
+test("replacing a tracked directory with a symlink never reads files from outside the work directory", (t) => {
+  const outside = mkdtempSync(join(tmpdir(), "history-outside-"));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  writeFileSync(join(outside, "secret.txt"), "external-sentinel");
+  const dir = suite(t, `
+    files: { "src/secret.txt": "inside" },
+    checks: [["records only the symlink and drops the replaced child", (r) =>
+      r.changed["src"] === ${JSON.stringify(`-> ${outside}`)} &&
+      r.changed["src/secret.txt"] === null &&
+      !JSON.stringify(r.changed).includes("external-sentinel")
+    ]]`);
+  const { run, file } = standIn(t, "one", `
+    const fs = require("node:fs");
+    fs.rmSync("src", { recursive: true, force: true });
+    fs.symlinkSync(${JSON.stringify(outside)}, "src");
+    ${success}
+  `);
+  const result = run("--suite", dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\| one \| failure \| 1\/1 \|/, result.stdout);
+  assert.doesNotMatch(readFileSync(file, "utf8"), /external-sentinel/);
+});
+
+test("a run that another model answered is ungraded", (t) => {
+  const dir = suite(t, 'checks: [["ok", () => true]]');
+  const { run } = standIn(t, "one", `console.log(JSON.stringify({ type: "assistant", message: { model: "other-model", content: [] } })); ${success}`);
+  const result = run("--suite", dir, "--model", "asked-model");
+  assert.equal(result.status, 2);
+  assert.match(result.stdout, /ungraded: now, one #1: agent ran on other-model instead of asked-model/);
+});
+
+test("the judge can see the files left behind, and no loaded skill's name or files", () => {
+  const c = { prompt: "Go", judge: ["Did it"], judgeFiles: true };
+  const said = events("I used `lead` and /lead.", call("Skill", { skill: "lead" }), call("Bash", { command: "cat /x/config/skills/lead/SKILL.md" }), call("Bash", { command: "ls" }));
+  const input = JSON.parse(judgeInput(c, readRun(said, { changed: { "a.md": "new" } })));
+  assert.deepEqual(input.files_after, { "a.md": "new" });
+  assert.deepEqual(input.tool_calls, ['Bash {"command":"ls"}']);
+  assert.doesNotMatch(input.final_reply, /lead/);
 });
 
 test("mining recognizes a complaint and strips what must not leave the machine", () => {
