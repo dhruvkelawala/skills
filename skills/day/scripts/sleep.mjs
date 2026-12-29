@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// Live sleep and wake-assertion check for /day night.
+//
+// Public seam: sleepState({ platform, run }) -> Promise<{ sleeps: boolean | null, reason: string }>
+//   sleeps: false when system sleep is disabled or held by an active wake assertion/inhibitor;
+//   sleeps: true only when sleep is enabled and no active system-sleep assertion/blocker was found;
+//   sleeps: null when the host's sleep settings cannot be read or parsed.
+//
+// CLI: node sleep.mjs -> prints JSON; exit 0 when known, 2 when unknown (sleeps: null).
+
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import process from "node:process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+
+const execFileP = promisify(execFile);
+
+const ACTIVE_LINUX_TARGETS = new Set(["static", "enabled", "enabled-runtime", "indirect", "generated"]);
+const INHIBIT_LINE = /^(.+?)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.+?)\s+(block|delay)\s*$/;
+
+const oneLine = (error) => (error?.message ?? String(error)).replace(/\s+/g, " ").trim();
+
+export async function sleepState({ platform, run }) {
+  if (platform === "darwin") return darwinSleep(run);
+  if (platform === "linux") return linuxSleep(run);
+  return { sleeps: null, reason: `sleep state unknown (unsupported platform ${platform})` };
+}
+
+async function darwinSleep(run) {
+  let settings;
+  try {
+    settings = await run("pmset", ["-g"]);
+  } catch (error) {
+    return { sleeps: null, reason: `sleep state unknown (pmset -g failed: ${oneLine(error)})` };
+  }
+  const match = settings.match(/^\s*sleep\s+(\d+)/m);
+  if (!match) return { sleeps: null, reason: "sleep state unknown (pmset -g had no sleep line)" };
+  const minutes = Number(match[1]);
+  if (minutes === 0) return { sleeps: false, reason: "pmset sleep is 0" };
+
+  let assertions;
+  try {
+    assertions = await run("pmset", ["-g", "assertions"]);
+  } catch (error) {
+    return { sleeps: null, reason: `sleep state unknown (pmset assertions failed: ${oneLine(error)})` };
+  }
+  const preventSystem = assertions.match(/^\s*PreventSystemSleep\s+(\d+)/m);
+  const preventIdle = assertions.match(/^\s*PreventUserIdleSystemSleep\s+(\d+)/m);
+  if (!preventSystem || !preventIdle) {
+    return { sleeps: null, reason: "sleep state unknown (pmset assertions had no system-sleep lines)" };
+  }
+  if (Number(preventSystem[1]) > 0 || Number(preventIdle[1]) > 0) {
+    const holders = [
+      ...new Set(
+        [...assertions.matchAll(/pid\s+\d+\(([^)]+)\):.*\b(?:PreventSystemSleep|PreventUserIdleSystemSleep)\b/g)].map((m) => m[1]),
+      ),
+    ];
+    return {
+      sleeps: false,
+      reason: holders.length ? `wake assertion active (${holders.join(", ")})` : "wake assertion active",
+    };
+  }
+  return { sleeps: true, reason: `pmset sleep is ${minutes} min with no active wake assertion` };
+}
+
+async function linuxSleep(run) {
+  let targetState = null;
+  let targetError = null;
+  try {
+    targetState = (await run("systemctl", ["is-enabled", "sleep.target"])).trim();
+  } catch (error) {
+    const stdout = typeof error?.stdout === "string" ? error.stdout.trim() : "";
+    if (stdout) targetState = stdout;
+    else targetError = oneLine(error);
+  }
+  if (targetState === "masked") return { sleeps: false, reason: "sleep.target is masked" };
+
+  let inhibitOut = null;
+  let inhibitError = null;
+  try {
+    inhibitOut = await run("systemd-inhibit", ["--list", "--no-legend", "--no-pager"]);
+  } catch (error) {
+    inhibitError = oneLine(error);
+  }
+  if (inhibitOut !== null) {
+    const blockers = [];
+    const seen = new Set();
+    for (const line of inhibitOut.split("\n").map((l) => l.trim()).filter(Boolean)) {
+      const m = line.match(INHIBIT_LINE);
+      if (!m) continue;
+      const [, who, , , , , what, , mode] = m;
+      const scopes = what.split(":");
+      if (mode === "block" && (scopes.includes("sleep") || scopes.includes("idle"))) {
+        if (!seen.has(who)) {
+          seen.add(who);
+          blockers.push(who);
+        }
+      }
+    }
+    if (blockers.length) return { sleeps: false, reason: `sleep inhibited (${blockers.join(", ")})` };
+  }
+  if (ACTIVE_LINUX_TARGETS.has(targetState) && inhibitOut !== null) {
+    return { sleeps: true, reason: `sleep.target is ${targetState} with no blocking sleep inhibitor` };
+  }
+  const detail = [targetError, inhibitError].filter(Boolean).join("; ") || `sleep.target=${targetState ?? "unreadable"}`;
+  return { sleeps: null, reason: `sleep state unknown (${detail})` };
+}
+
+async function runCommand(command, args) {
+  const { stdout } = await execFileP(command, args, { maxBuffer: 4 * 1024 * 1024, timeout: 10_000 });
+  return stdout;
+}
+
+async function main() {
+  const result = await sleepState({ platform: process.platform, run: runCommand });
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+  return result.sleeps === null ? 2 : 0;
+}
+
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(await main());
+}
