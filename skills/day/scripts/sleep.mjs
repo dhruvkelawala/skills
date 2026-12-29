@@ -17,7 +17,17 @@ import { fileURLToPath } from "node:url";
 const execFileP = promisify(execFile);
 
 const ACTIVE_LINUX_TARGETS = new Set(["static", "enabled", "enabled-runtime", "indirect", "generated"]);
-const INHIBIT_LINE = /^(.+?)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.+?)\s+(block|delay)\s*$/;
+const KNOWN_INHIBIT_SCOPES = new Set([
+  "shutdown",
+  "sleep",
+  "idle",
+  "handle-power-key",
+  "handle-suspend-key",
+  "handle-hibernate-key",
+  "handle-lid-switch",
+  "handle-reboot-key",
+]);
+const INHIBIT_LINE = /^(.+?)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.+?)\s+(block|block-weak|delay)\s*$/;
 
 const oneLine = (error) => (error?.message ?? String(error)).replace(/\s+/g, " ").trim();
 
@@ -83,15 +93,23 @@ async function linuxSleep(run) {
   } catch (error) {
     inhibitError = oneLine(error);
   }
+  let unparsedInhibit = false;
   if (inhibitOut !== null) {
     const blockers = [];
     const seen = new Set();
     for (const line of inhibitOut.split("\n").map((l) => l.trim()).filter(Boolean)) {
       const m = line.match(INHIBIT_LINE);
-      if (!m) continue;
+      if (!m) {
+        unparsedInhibit = true;
+        continue;
+      }
       const [, who, , , , , what, , mode] = m;
       const scopes = what.split(":");
-      if (mode === "block" && (scopes.includes("sleep") || scopes.includes("idle"))) {
+      if (!scopes.every((scope) => KNOWN_INHIBIT_SCOPES.has(scope))) {
+        unparsedInhibit = true;
+        continue;
+      }
+      if ((mode === "block" || mode === "block-weak") && (scopes.includes("sleep") || scopes.includes("idle"))) {
         if (!seen.has(who)) {
           seen.add(who);
           blockers.push(who);
@@ -99,6 +117,7 @@ async function linuxSleep(run) {
       }
     }
     if (blockers.length) return { sleeps: false, reason: `sleep inhibited (${blockers.join(", ")})` };
+    if (unparsedInhibit) return { sleeps: null, reason: "sleep state unknown (unparseable systemd-inhibit output)" };
   }
   if (ACTIVE_LINUX_TARGETS.has(targetState) && inhibitOut !== null) {
     return { sleeps: true, reason: `sleep.target is ${targetState} with no blocking sleep inhibitor` };

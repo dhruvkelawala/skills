@@ -85,6 +85,17 @@ test("Linux reports sleeps: false when sleep.target is masked or a block inhibit
   });
   assert.equal(inhibited.sleeps, false);
   assert.match(inhibited.reason, /overnight-worker/);
+
+  const weakBlock = await sleepState({
+    platform: "linux",
+    run: machine({
+      "systemctl is-enabled sleep.target": "static\n",
+      "systemd-inhibit --list --no-legend --no-pager":
+        "media-player 1000 user 5100 mpv sleep Playing video block-weak\n",
+    }),
+  });
+  assert.equal(weakBlock.sleeps, false);
+  assert.match(weakBlock.reason, /media-player/);
 });
 
 test("Linux reports sleeps: true when sleep.target is active and only delay inhibitors exist", async () => {
@@ -115,6 +126,23 @@ test("unreadable commands, unparseable output, or unsupported platforms return s
       machine({
         "systemctl is-enabled sleep.target": new Error("ENOENT"),
         "systemd-inhibit --list --no-legend --no-pager": new Error("ENOENT"),
+      }),
+    ],
+    [
+      "linux garbage inhibit output",
+      "linux",
+      machine({
+        "systemctl is-enabled sleep.target": "static\n",
+        "systemd-inhibit --list --no-legend --no-pager": "not an inhibitor table\n",
+      }),
+    ],
+    [
+      "linux unparseable block line with spaces in command",
+      "linux",
+      machine({
+        "systemctl is-enabled sleep.target": "static\n",
+        "systemd-inhibit --list --no-legend --no-pager":
+          "My App 1000 user 4242 my app sleep Keep awake block\n",
       }),
     ],
     ["unsupported platform", "win32", machine({})],
