@@ -1,5 +1,7 @@
 # skills
 
+[docs/principles.md](docs/principles.md) lists the rules this repo and `/day` decide by, and [docs/goals.md](docs/goals.md) says how we measure whether `/day` works. Both mark what the owner agreed to and what is only proposed.
+
 ## Available skills
 
 | Skill | Description |
