@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 
 const execFileP = promisify(execFile);
 
+const SYSTEM_SLEEP_ASSERTIONS = new Set(["PreventSystemSleep", "PreventUserIdleSystemSleep"]);
+const TRANSIENT_ASSERTION_OWNERS = new Set(["powerd"]);
 const ACTIVE_LINUX_TARGETS = new Set(["static", "enabled", "enabled-runtime", "indirect", "generated"]);
 const KNOWN_INHIBIT_SCOPES = new Set([
   "shutdown",
@@ -61,17 +63,55 @@ async function darwinSleep(run) {
     return { sleeps: null, reason: "sleep state unknown (pmset assertions had no system-sleep lines)" };
   }
   if (Number(preventSystem[1]) > 0 || Number(preventIdle[1]) > 0) {
-    const holders = [
-      ...new Set(
-        [...assertions.matchAll(/pid\s+\d+\(([^)]+)\):.*\b(?:PreventSystemSleep|PreventUserIdleSystemSleep)\b/g)].map((m) => m[1]),
-      ),
-    ];
-    return {
-      sleeps: false,
-      reason: holders.length ? `wake assertion active (${holders.join(", ")})` : "wake assertion active",
-    };
+    const { parsedCount, persistentHolders } = parseDarwinSleepAssertions(assertions);
+    if (persistentHolders.length) {
+      return { sleeps: false, reason: `persistent wake assertion active (${persistentHolders.join(", ")})` };
+    }
+    if (parsedCount === 0) {
+      return { sleeps: null, reason: "sleep state unknown (active sleep assertions could not be parsed)" };
+    }
+    return { sleeps: true, reason: `pmset sleep is ${minutes} min with only transient wake assertions` };
   }
   return { sleeps: true, reason: `pmset sleep is ${minutes} min with no active wake assertion` };
+}
+
+function parseDarwinSleepAssertions(assertions) {
+  const listed = assertions.split(/^Listed by owning process:\s*$/m)[1];
+  if (listed === undefined) return { parsedCount: 0, persistentHolders: [] };
+  const persistentHolders = [];
+  const seen = new Set();
+  let parsedCount = 0;
+  let current = null;
+
+  const flush = () => {
+    if (!current) return;
+    if (SYSTEM_SLEEP_ASSERTIONS.has(current.type)) {
+      parsedCount += 1;
+      if (!TRANSIENT_ASSERTION_OWNERS.has(current.owner) && !current.timed && !seen.has(current.owner)) {
+        seen.add(current.owner);
+        persistentHolders.push(current.owner);
+      }
+    }
+    current = null;
+  };
+
+  for (const line of listed.split("\n")) {
+    if (/^\S/.test(line)) {
+      flush();
+      break;
+    }
+    const header = line.match(/^\s+pid\s+\d+\(([^)]+)\):\s+\[[^\]]+\]\s+\S+\s+(\w+)\b/);
+    if (header) {
+      flush();
+      current = { owner: header[1], type: header[2], timed: false };
+      continue;
+    }
+    if (current && /\bTimeout will fire in\b|\bTimeoutActionRelease\b/i.test(line)) {
+      current.timed = true;
+    }
+  }
+  flush();
+  return { parsedCount, persistentHolders };
 }
 
 async function linuxSleep(run) {

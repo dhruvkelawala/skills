@@ -25,7 +25,7 @@ const pmsetAssertions = ({ preventSystem = 0, preventIdle = 0, holders = [] } = 
     ...holders,
   ].join("\n");
 
-test("macOS reports sleeps: false when pmset sleep is 0 or a wake assertion holds system sleep", async () => {
+test("macOS reports sleeps: false when pmset sleep is 0 or a persistent non-powerd wake assertion holds system sleep", async () => {
   const disabled = await sleepState({
     platform: "darwin",
     run: machine({
@@ -37,10 +37,12 @@ test("macOS reports sleeps: false when pmset sleep is 0 or a wake assertion hold
   const asserted = await sleepState({
     platform: "darwin",
     run: machine({
-      "pmset -g": pmsetSettings("sleep                10 (sleep prevented by caffeinate)"),
+      "pmset -g": pmsetSettings("sleep                10 (sleep prevented by powerd, caffeinate, OpenBot)"),
       "pmset -g assertions": pmsetAssertions({
+        preventSystem: 1,
         preventIdle: 1,
         holders: [
+          '   pid 90(powerd): [0x00000000] 00:05:00 PreventUserIdleSystemSleep named: "Display is turned on"',
           '   pid 412(caffeinate): [0x00000001] 01:12:00 PreventUserIdleSystemSleep named: "caffeinate command-line tool"',
           '   pid 901(OpenBot): [0x00000002] 00:45:00 PreventSystemSleep named: "active overnight session"',
         ],
@@ -50,18 +52,50 @@ test("macOS reports sleeps: false when pmset sleep is 0 or a wake assertion hold
   assert.equal(asserted.sleeps, false);
   assert.match(asserted.reason, /caffeinate/);
   assert.match(asserted.reason, /OpenBot/);
+  assert.doesNotMatch(asserted.reason, /powerd/);
 });
 
-test("macOS reports sleeps: true only when pmset sleep is non-zero and no wake assertion prevents system sleep", async () => {
-  const res = await sleepState({
+test("macOS reports sleeps: true when pmset sleep is non-zero with no assertions or only powerd / timed transient assertions", async () => {
+  const none = await sleepState({
     platform: "darwin",
     run: machine({
       "pmset -g": pmsetSettings("sleep                15"),
       "pmset -g assertions": pmsetAssertions({ preventSystem: 0, preventIdle: 0 }),
     }),
   });
-  assert.equal(res.sleeps, true);
-  assert.match(res.reason, /15 min/);
+  assert.equal(none.sleeps, true);
+  assert.match(none.reason, /15 min/);
+
+  const powerdOnly = await sleepState({
+    platform: "darwin",
+    run: machine({
+      "pmset -g": pmsetSettings("sleep                10 (sleep prevented by powerd)"),
+      "pmset -g assertions": pmsetAssertions({
+        preventIdle: 1,
+        holders: [
+          '   pid 90(powerd): [0x00000000] 00:05:00 PreventUserIdleSystemSleep named: "Display is turned on"',
+        ],
+      }),
+    }),
+  });
+  assert.equal(powerdOnly.sleeps, true);
+  assert.match(powerdOnly.reason, /transient/i);
+
+  const timedCaffeinate = await sleepState({
+    platform: "darwin",
+    run: machine({
+      "pmset -g": pmsetSettings("sleep                10 (sleep prevented by caffeinate)"),
+      "pmset -g assertions": pmsetAssertions({
+        preventIdle: 1,
+        holders: [
+          '   pid 777(caffeinate): [0x00000003] 00:00:12 PreventUserIdleSystemSleep named: "caffeinate command-line tool"',
+          "\tTimeout will fire in 288 secs Action=TimeoutActionRelease",
+        ],
+      }),
+    }),
+  });
+  assert.equal(timedCaffeinate.sleeps, true);
+  assert.match(timedCaffeinate.reason, /transient/i);
 });
 
 test("Linux reports sleeps: false when sleep.target is masked or a block inhibitor holds sleep or idle", async () => {
@@ -119,6 +153,11 @@ test("unreadable commands, unparseable output, or unsupported platforms return s
       "darwin assertions failure",
       "darwin",
       machine({ "pmset -g": pmsetSettings("sleep 10"), "pmset -g assertions": new Error("permission denied") }),
+    ],
+    [
+      "darwin active assertion counter with no parseable owning entries",
+      "darwin",
+      machine({ "pmset -g": pmsetSettings("sleep 10"), "pmset -g assertions": pmsetAssertions({ preventIdle: 1, holders: [] }) }),
     ],
     [
       "linux non-systemd",
