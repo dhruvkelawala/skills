@@ -53,6 +53,55 @@ test("macOS reports sleeps: false when pmset sleep is 0 or a persistent non-powe
   assert.match(asserted.reason, /caffeinate/);
   assert.match(asserted.reason, /OpenBot/);
   assert.doesNotMatch(asserted.reason, /powerd/);
+
+  const nestedAndAlias = await sleepState({
+    platform: "darwin",
+    run: machine({
+      "pmset -g": pmsetSettings("sleep                10"),
+      "pmset -g assertions": pmsetAssertions({
+        preventIdle: 1,
+        holders: [
+          '   pid 90(powerd): [0x00000000] 00:05:00 PreventUserIdleSystemSleep named: "Display is turned on"',
+          '   pid 500(My Helper (Renderer)): [0x00000004] 00:10:00 NoIdleSleepAssertion named: "Active session"',
+        ],
+      }),
+    }),
+  });
+  assert.equal(nestedAndAlias.sleeps, false);
+  assert.match(nestedAndAlias.reason, /My Helper \(Renderer\)/);
+
+  const overnightTimeout = await sleepState({
+    platform: "darwin",
+    run: machine({
+      "pmset -g": pmsetSettings("sleep                10"),
+      "pmset -g assertions": pmsetAssertions({
+        preventIdle: 1,
+        holders: [
+          '   pid 777(caffeinate): [0x00000005] 00:00:10 PreventUserIdleSystemSleep named: "caffeinate command-line tool"',
+          "\tTimeout will fire in 43190 secs Action=TimeoutActionRelease",
+        ],
+      }),
+    }),
+  });
+  assert.equal(overnightTimeout.sleeps, false);
+  assert.match(overnightTimeout.reason, /caffeinate/);
+
+  const persistentBeforeGarbledTimed = await sleepState({
+    platform: "darwin",
+    run: machine({
+      "pmset -g": pmsetSettings("sleep                10"),
+      "pmset -g assertions": pmsetAssertions({
+        preventIdle: 1,
+        holders: [
+          '   pid 412(OpenBot): [0x00000001] 01:00:00 PreventUserIdleSystemSleep named: "overnight"',
+          "   pid 999(broken-entry) garbled format",
+          "\tTimeout will fire in 60 secs Action=TimeoutActionRelease",
+        ],
+      }),
+    }),
+  });
+  assert.equal(persistentBeforeGarbledTimed.sleeps, false);
+  assert.match(persistentBeforeGarbledTimed.reason, /OpenBot/);
 });
 
 test("macOS reports sleeps: true when pmset sleep is non-zero with no assertions or only powerd / timed transient assertions", async () => {
@@ -158,6 +207,34 @@ test("unreadable commands, unparseable output, or unsupported platforms return s
       "darwin active assertion counter with no parseable owning entries",
       "darwin",
       machine({ "pmset -g": pmsetSettings("sleep 10"), "pmset -g assertions": pmsetAssertions({ preventIdle: 1, holders: [] }) }),
+    ],
+    [
+      "darwin powerd alongside unparseable pid entry",
+      "darwin",
+      machine({
+        "pmset -g": pmsetSettings("sleep 10"),
+        "pmset -g assertions": pmsetAssertions({
+          preventIdle: 1,
+          holders: [
+            '   pid 90(powerd): [0x00000000] 00:05:00 PreventUserIdleSystemSleep named: "Display is turned on"',
+            "   pid 999(broken-entry) unparseable",
+          ],
+        }),
+      }),
+    ],
+    [
+      "darwin PreventSystemSleep active with only PreventUserIdleSystemSleep powerd entry",
+      "darwin",
+      machine({
+        "pmset -g": pmsetSettings("sleep 10"),
+        "pmset -g assertions": pmsetAssertions({
+          preventSystem: 1,
+          preventIdle: 1,
+          holders: [
+            '   pid 90(powerd): [0x00000000] 00:05:00 PreventUserIdleSystemSleep named: "Display is turned on"',
+          ],
+        }),
+      }),
     ],
     [
       "linux non-systemd",
