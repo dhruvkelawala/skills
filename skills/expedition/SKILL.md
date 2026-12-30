@@ -48,6 +48,8 @@ Fewer distinct angles beat a padded 50. When you run out, use the smaller count 
 
 **Rate limits.** When a run comes back `rate-limited`, start no more runs. Tell the user how many workers reported, list every angle left uncovered, and carry the finished reports into stage 2. If no worker reported, stop there.
 
+**Delegated workers.** When the route calls for delegates, they take the place of breadth's step 3. Send one per angle on the routed target, in the same batches. Brief each one to read only and to answer with a report that gives a source for every claim. Save each answer as a file in that batch's folder, and list a delegate that fails as an uncovered angle.
+
 **Claims.** Save breadth's step 4 table as `<run folder>/claims.md`, and mark each claim as checked at its source or unchecked. Below it, list the contradictions you could not settle and the uncovered angles.
 
 Done when every angle has a report or is listed as uncovered, and every claim that could change which approach wins is checked at its source, or marked unchecked with the reason, such as a paywall or a dead link.
