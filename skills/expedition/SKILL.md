@@ -11,13 +11,13 @@ Use it when the problem is worth a long run and the answer has to survive a test
 
 Asking for an expedition is the explicit request that breadth needs before it goes past 20 workers. If you reached for this skill without being asked, offer it with its worker count and wait for a yes.
 
-The user chose the models and efforts of stages 1 and 2 for this skill, so [model-policy](../model-policy/SKILL.md)'s effort limit and automatic fallback do not apply to them. A model the user names for the synthesis replaces Neon there, routed the same way. Antigravity still runs only Google's own models.
+The user chose breadth's workers and `neon xhigh` for this skill, so asking for an expedition names them for that run. [model-policy](../model-policy/SKILL.md)'s effort limit and automatic fallback therefore do not apply to stages 1 and 2. A model or effort the user names for either stage replaces the default. Route it as [t3-orchestration](../t3-orchestration/SKILL.md)'s section on requests with several stages says, including when workers must be delegates instead of a breadth run. Antigravity still runs only Google's own models.
 
 ## Before you start
 
 1. Write the problem so that someone with no access to this conversation could work on it: the decision or design it blocks, the constraints, what you already ruled out, and what a good answer would let the user do.
-2. Check the workers with breadth's step 1.
-3. Route the synthesis, and confirm the printed provider and model once through [t3-orchestration](../t3-orchestration/SKILL.md) step 2:
+2. Check the workers with breadth's step 1, or confirm the routed target when they are delegates.
+3. Route the synthesis, and confirm the printed provider and model once through t3-orchestration's step 2:
 
    ```bash
    node <this skill's folder>/../t3-orchestration/route.mjs "neon xhigh"
@@ -50,7 +50,7 @@ Fewer distinct angles beat a padded 50. When you run out, use the smaller count 
 
 **Claims.** Save breadth's step 4 table as `<run folder>/claims.md`, and mark each claim as checked at its source or unchecked. Below it, list the contradictions you could not settle and the uncovered angles.
 
-Done when every angle has a report or is listed as uncovered, and every claim that could change which approach wins is checked at its source.
+Done when every angle has a report or is listed as uncovered, and every claim that could change which approach wins is checked at its source, or marked unchecked with the reason, such as a paywall or a dead link.
 
 ## 2. Synthesize
 
@@ -73,7 +73,7 @@ If the delegate cannot start, or fails on quota or availability, stop and tell t
 
 Read the result against `claims.md`. Open the source of any unchecked claim a top hypothesis rests on, and move a hypothesis down when its source does not hold.
 
-Done when `synthesis.md` ranks at least one hypothesis that an experiment could prove wrong, and the claims under the top ones are checked.
+Done when `synthesis.md` ranks at least one hypothesis that an experiment could prove wrong, and the claims under the top ones are checked or named as impossible to check.
 
 ## 3. Experiment
 
