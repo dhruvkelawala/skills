@@ -28,7 +28,7 @@ A **thread** is a session, and its `threadId` is the session's workspace id. You
 | Own worktree | `t3_worktree_status`, `t3_worktree_handoff` | git, as [worktrees](#worktrees) says |
 | Watch a PR | `watch_pull_request`, `unwatch_pull_request` | `jalco__roam_git__tools__watch({ number })` and `unwatch({ number })`, from a checkout of the PR's repository. End the turn after `watch`: a change wakes you. |
 | Link a PR | `link_pull_request` | Nothing to call. Pi finds the PR of the branch the session has checked out. |
-| Review guide | `write_pull_request_guides`, `read_pull_request_guide` | None. The PR has no guide: give the chat tour, and record `guide: none: Pi Roam writes no guides`. |
+| Review guide | `write_pull_request_guides`, `read_pull_request_guide` | `sumo__guide__tools__write({ pulls: [{ repo: "owner/name", number }] })` and `sumo__guide__tools__read({ repo, number })`, as [skill notes](#skill-notes) says. The user reads it in the Guide tab of the PR, on the Pull requests page or in the pane beside the chat. |
 | Schedule | `schedule_task` | `dbachelder__automation__tools__schedule({ name, prompt, cron, zone })`, with the user's time zone. 10:00 every day is `0 10 * * *`, and Saturday noon is `0 12 * * 6`. |
 | Wait for a command | `t3_background_wait` | `dbachelder__automation__tools__wait` with a gate, as [waiting](#waiting) shows |
 | Show a page | `html_preview`, `html_render` | `pi__html_widgets__widget__make`, then `pi__things__workspace__open`, as [pages](#pages) shows |
@@ -158,4 +158,5 @@ A chart takes the same two calls, with the HTML written in the script.
 
 - **day.** Goodnight's buckets read `attention`: `working` is an active run, `needs-you` a pending request, `failed` gone quiet. Judge `none` by the last answer. Before you stop a run whose session watches a PR, note the PR. After the stop, send "Stopped by the goodnight check. Call `jalco__roam_git__tools__unwatch({})`, do nothing else and end your turn.", because only that session can end its watch. A linked environment's thread needs no other call than a local one.
 - **lead.** The role lock is a Claude Code hook, so it doesn't apply here. Put its rule in the lead's first message instead.
-- **issue-to-pr.** Skip stage 5's context reset and record `reset skipped: Pi Roam has no self-reset`. The recap's first line says that the PR has no guide.
+- **issue-to-pr.** Skip stage 5's context reset and record `reset skipped: Pi Roam has no self-reset`.
+- **Review guides.** `read` answers `state` (`none`, `running`, `written` or `failed`), the `head` it is for and `stale`. It is ready when it is `written` and not `stale`. While it is `running`, run `sleep 60` in the shell and read it again, for ten minutes at most. The PR has no guide when `write` or the run failed (`why` says so), or when this Pi has no `sumo__guide__tools`: then give the chat tour and record `guide: none: <why>`. A question the user asks from the guide goes to the guide's own session, not to this one.
