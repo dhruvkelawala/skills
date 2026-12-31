@@ -10,6 +10,8 @@ The reviewers find the problems, and you explain them. On every PR, `/code-revie
 
 Invoke as `/pr-review [<PR> | <PR in a stack> | <base>..<head> | queue [--mine | --author <login>]]`. "Review PRs by <author>" starts `queue --author <login>` directly.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 For GitHub calls, use GraphQL or REST within the shared [API limits](../pr-watch/references/github-api.md). Keep using the queue script for its ordering and selection rules.
 
 | Argument | What it reviews |
@@ -66,7 +68,7 @@ Prep comes before the PR's review (step 3), on every PR. A prep record (item 7) 
    - **`/code-review`.** Load and follow `/code-review refs/pr-review/<n>-base`, with the PR body and the issue it closes as the spec. Run its Standards and Spec reviewers as `delegate_task` children on the `reviewers` job when T3 delegation is available. Otherwise use the local route below.
    - **The second opinion,** on the `second-opinion` job, preferably from the other model family than this thread's. Resolve `$AUTOREVIEW`, the engine and `$ENGINE_FLAGS` as [apr](../apr/SKILL.md) step 1 does, then run `"$AUTOREVIEW" --mode branch --base <base SHA> --engine <engine> $ENGINE_FLAGS --prompt "$REVIEW_SCOPE"` from the review checkout.
 
-   **Local reviewers.** When `delegate_task` is unavailable, the session is outside a T3 thread, or delegation fails with a thread/credential error, start fresh local `Agent` subagents for Standards and Spec without asking, as [local reviewers](references/prep.md#local-reviewers) says. The second opinion remains required.
+   **Local reviewers.** When `delegate_task` is unavailable, the session is outside a T3 thread and Pi Roam, or delegation fails with a thread/credential error, start fresh local `Agent` subagents for Standards and Spec without asking, as [local reviewers](references/prep.md#local-reviewers) says. The second opinion remains required.
 
    When a job's model can't run, apply model-policy and its `ifUnavailable` on the available family, retaining fresh reviewer contexts. Record the fallback and coverage limit. If neither family can complete a required review, report that gap without claiming prep complete.
 3. While they run, read the whole diff, the PR body, the issue it closes, the CI state, the approvals and the `**Door:**` line. Lockfiles, generated files, snapshots and pure renames (`R100` in `git diff -M --name-status`) carry no design. Compare what the body claims with what it proves: a claimed behaviour backed only by tests is "tests only". For an agent-written PR, note the commits made after the PR opened and the files they touched.

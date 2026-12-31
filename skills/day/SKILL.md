@@ -11,6 +11,8 @@ Goodnight covers active work across T3 threads on this host and every reachable 
 
 The user often reads the summary on a phone. Put the answer first, use the exact `link` T3 returns for every thread (carrying its environment ID), and never link local files or localhost. Present the same compact summary shape in T3 threads and OpenBot.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 ## When a turn may end
 
 A reply with no tool call ends the turn. End it only at one of these points:

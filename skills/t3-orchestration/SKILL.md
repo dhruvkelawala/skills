@@ -7,6 +7,10 @@ description: Use when a user names a model, lab or harness (Neon, Sol, Astra, De
 
 Each short name the user says maps to one provider instance and one model in the `aliases` of [models.json](../models.json). Route the name, confirm it once, and start the work. Routing is a lookup, not research: three tool calls from the user's words to a running child.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here. There, run the router as `route.mjs --host pi <name>`. It prints the provider's name, the model and the thinking level, and one script under that page's Helpers heading does steps 2 and 3. Refusals, stages, briefs and the Google rule below hold there too.
+
+`../hosts/t3.md` lists T3's call for each job.
+
 ## 1. Route the name
 
 Run the router from this skill's folder with the name as the user said it and any effort, leaving out counts and the task:
@@ -68,4 +72,4 @@ These replace step-by-step file choreography, such as which file to open or edit
 
 ## Updating the routes
 
-Edit `aliases` and `instances` in models.json. An alias has a `driver`, a `model`, a default `effort`, optional extra `names` and, where the model takes only some, its `efforts`; an instance gives the provider instance id for a driver and the name of its effort option. `node --test models.test.mjs` checks that every model runs through its own family's instance.
+Edit `aliases` and `instances` in models.json. An alias has a `driver`, a `model`, a default `effort`, optional extra `names` and, where the model takes only some, its `efforts`; an instance gives the provider instance id for a driver and the name of its effort option. `piProviders` gives the provider's name in Pi Roam for each driver. `node --test models.test.mjs hosts.test.mjs` checks that every model runs through its own family's instance or Pi provider.

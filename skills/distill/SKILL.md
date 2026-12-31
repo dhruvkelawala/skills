@@ -7,6 +7,8 @@ description: Use for /distill, or when a big (1,000+ lines) or sensitive (crypto
 
 Rewrite one big change, the **raw branch**, as **slices**: small branches, each one idea, each mergeable on its own as one PR. The raw branch stays as it is, for reference.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 - `/distill <PR, branch or commit range>`: distill that change.
 - `/distill check <PR, branch or commit range>`: run "When to distill" and report. Change nothing.
 

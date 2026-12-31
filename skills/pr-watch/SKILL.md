@@ -9,6 +9,8 @@ Invoke as `/pr-watch [PR number | URL] [--reviewer <login>]... [--codex-action-r
 
 The loop checks the PR with the gate script, repairs what it reports, republishes, and then asks T3 to wake the thread when the PR changes. The gate only reads GitHub, so every push and comment comes from you.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 For GitHub calls, use GraphQL or REST within the shared [API limits](references/github-api.md). `gh api` fills `{owner}`, `{repo}` and `{branch}` from the current checkout.
 
 ## Configure
@@ -126,7 +128,7 @@ Review loops grow a PR one cheap-looking fix at a time. A finding from a bot or 
    - **Someone else**, such as a running check, a reviewer that has not covered the HEAD, or a person who has your posted reply or re-request. Call `watch_pull_request` for the PR and end the turn. T3 wakes the thread when a check fails, the required checks pass, someone else comments or reviews, or the branch starts to conflict, and you start again at step 1. It wakes only for comments made after the call, so handle the existing ones first. A wake is news, so run the gate before acting on it.
    - **The user**, when the gate exits `0`, anything is held for "post", the budget is spent, or a reason needs the user's decision. Call `unwatch_pull_request`, which returns the thread to the user's inbox, and report.
 
-   Outside T3, where there is no `watch_pull_request`, run the step 2 command with `--watch` added in place of the call: as a background command that wakes you when it exits, or in the foreground where the harness has none. It polls every 30 seconds and exits once the PR is ready, blocked, or still pending after 30 minutes, and you start again at step 1 with what it printed.
+   Outside T3 and Pi Roam, where there is no `watch_pull_request`, run the step 2 command with `--watch` added in place of the call: as a background command that wakes you when it exits, or in the foreground where the harness has none. It polls every 30 seconds and exits once the PR is ready, blocked, or still pending after 30 minutes, and you start again at step 1 with what it printed.
 
    When T3 says it stopped watching because it could not read the PR, the account's GraphQL quota is usually spent. Read `gh api rate_limit --jq .resources.graphql`, and when `remaining` is near 0, wait until its `reset` time with one background command before you watch again. A pass that ends by watching again posts no message.
 

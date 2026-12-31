@@ -9,6 +9,8 @@ You are the **chair**. The members are fresh `delegate_task` children on several
 
 Invoke as `/council <question>` or `/council pr <n> [--merge]`, adding `--rounds <n>` to change the cap of three rounds. Plain words work too: "ask the council about this plan" is the general mode, and "consult council to make sure this is safe, merge it once they're happy" is PR mode with `--merge`.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 ## Rules
 
 - **Members** start with the `council` job's entries in the models file, `models.json` in the real directory that holds this skill's folder (`cd -P <this skill's folder>/.. && pwd`). Apply [model-policy](../model-policy/SKILL.md) when a member can't run. A council on one family can continue, with at least two fresh member contexts, using repeated models when needed and reporting that limit. Keep the resulting roster across rounds while its routes remain available, because a change made for one member's finding can break what another passed. If two independent members cannot run, report the council incomplete.

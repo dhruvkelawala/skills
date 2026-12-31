@@ -9,6 +9,8 @@ One workflow covers pstack's arena and swarm. Choose `candidates` for competing 
 
 Keep the phases in the host's plan tool. The parent owns the final result and the existing T3 thread. This workflow does not publish, merge or start unattended work beyond the user's request.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 ## 1. Frame
 
 Write the done condition, common grounding, exact base/head when relevant, and verification method before launching workers. For measurements, state sample count, what counts as a sample and run order.
@@ -24,7 +26,7 @@ Complete when each seat has a brief, model route, owned output, required checks 
 
 ## 2. Fan out
 
-Use the host's supported helper route. In T3, use `delegate_task` children in the same project, with worktree isolation for writers and targets resolved from the configured job and `orchestrator_capabilities`. In another host, use its native helpers with the same isolation and model policy. N is the total seats, so queue work above the host's concurrency limit. If helpers cannot run, report that limit; serial work is not a parallel result.
+Use the host's supported helper route. In T3, use `delegate_task` children in the same project, with worktree isolation for writers and targets resolved from the configured job and `orchestrator_capabilities`. In Pi Roam, use its subagents as the host file says. In another host, use its native helpers with the same isolation and model policy. N is the total seats, so queue work above the host's concurrency limit. If helpers cannot run, report that limit; serial work is not a parallel result.
 
 Every brief stands alone: goal, scope or slice, grounding paths, pinned revisions, output path, commands and expected report. Workers return `PASS`, `ISSUES` or `BLOCKED`, actual model, tested SHA or artifact hash, method, artifact paths, evidence and all confirmed defects. Candidates also explain their rejected alternatives.
 

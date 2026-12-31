@@ -118,4 +118,6 @@ A scheduled task runs where its thread runs, so create it from a T3 thread on th
 
 Each run posts into that thread, so the reply that names buckets goes there too. Tell the user the `nextRunAt` the tool returns.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 Adapted from pstack's worktree-cleanup playbook by Lauren Tan (MIT), cursor/plugins@e5a8186.

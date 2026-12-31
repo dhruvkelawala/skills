@@ -8,27 +8,16 @@
 //   node route.mjs "sol max"       -> effort override
 //   node route.mjs "deep seek max" -> a name of several words
 //   node route.mjs gpt-6.1-terra   -> any model id, routed by its family
+//   node route.mjs --host pi neon  -> for Pi Roam: { providerName, model, thinking }, from piProviders
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const MODELS = fileURLToPath(new URL("../models.json", import.meta.url));
 
 export function route(query, effort, config = JSON.parse(readFileSync(MODELS, "utf8"))) {
-  const { aliases, instances } = config;
-  const { alias, key, rest } = splitName(query, aliases);
-  const entry = alias ? aliases[alias] : { model: key, driver: familyDriver(key) };
-  if (!entry.driver) {
-    const known = Object.entries(aliases).flatMap(([name, a]) => [name, ...(a.names ?? [])]);
-    throw new Error(`No route for "${key}". Known names: ${known.join(", ")}; or pass a gemini-, gpt- or claude- model id.`);
-  }
-  const instance = instances[entry.driver];
+  const { alias, entry, level } = resolve(query, effort, config);
+  const instance = config.instances[entry.driver];
   if (!instance) throw new Error(`models.json has no instance for driver "${entry.driver}".`);
-  // Where the efforts are listed, every word after the name must be one, so "fast" or "free" is refused.
-  const named = effort ?? (entry.efforts && rest.length ? rest.join(" ") : rest[0]);
-  const level = (named ?? entry.effort)?.toLowerCase();
-  if (entry.efforts && !entry.efforts.includes(level)) {
-    throw new Error(`${alias} has no "${level}" effort: use ${entry.efforts.slice(0, -1).join(", ")} or ${entry.efforts.at(-1)}.`);
-  }
   const options = level && instance.effortOption ? [{ id: instance.effortOption, value: level }] : [];
   return {
     alias: alias ?? null,
@@ -36,6 +25,35 @@ export function route(query, effort, config = JSON.parse(readFileSync(MODELS, "u
     t3_thread_launch: { modelSelection: { instanceId: instance.id, model: entry.model, options } },
     verify: { search: entry.model, providerInstanceId: instance.id },
   };
+}
+
+const PI_THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+// Pi Roam's choice for the same names. Its provider ids differ per Pi, so this names the provider, and
+// hosts/pi-roam.md looks the id up. Pi needs a level with every model: high, as jobs run, when none is named.
+export function routePi(query, effort, config = JSON.parse(readFileSync(MODELS, "utf8"))) {
+  const { entry, level = "high" } = resolve(query, effort, config);
+  const provider = config.piProviders[entry.driver];
+  if (!provider) throw new Error(`models.json has no Pi provider for driver "${entry.driver}".`);
+  if (!PI_THINKING.includes(level)) throw new Error(`Pi has no "${level}" thinking level: use ${PI_THINKING.join(", ")}.`);
+  const { name, modelPrefix = "" } = provider;
+  return { providerName: name, model: entry.model.startsWith(modelPrefix) ? entry.model.slice(modelPrefix.length) : entry.model, thinking: level };
+}
+
+function resolve(query, effort, { aliases }) {
+  const { alias, key, rest } = splitName(query, aliases);
+  const entry = alias ? aliases[alias] : { model: key, driver: familyDriver(key) };
+  if (!entry.driver) {
+    const known = Object.entries(aliases).flatMap(([name, a]) => [name, ...(a.names ?? [])]);
+    throw new Error(`No route for "${key}". Known names: ${known.join(", ")}; or pass a gemini-, gpt- or claude- model id.`);
+  }
+  // Where the efforts are listed, every word after the name must be one, so "fast" or "free" is refused.
+  const named = effort ?? (entry.efforts && rest.length ? rest.join(" ") : rest[0]);
+  const level = (named ?? entry.effort)?.toLowerCase();
+  if (entry.efforts && !entry.efforts.includes(level)) {
+    throw new Error(`${alias} has no "${level}" effort: use ${entry.efforts.slice(0, -1).join(", ")} or ${entry.efforts.at(-1)}.`);
+  }
+  return { alias, entry, level };
 }
 
 // The longest run of leading words that an alias knows is the name, else the first word is.
@@ -65,13 +83,20 @@ export function familyDriver(model) {
 
 // Installed skills are symlinks, so compare real paths.
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const query = process.argv.slice(2).join(" ").trim();
+  const args = process.argv.slice(2);
+  const at = args.indexOf("--host");
+  const host = at === -1 ? "t3" : args.splice(at, 2)[1];
+  if (!["t3", "pi"].includes(host)) {
+    console.error("usage: node route.mjs [--host t3|pi] <name|model-id> [effort]");
+    process.exit(2);
+  }
+  const query = args.join(" ").trim();
   if (!query) {
     console.error("usage: node route.mjs <name|model-id> [effort]");
     process.exit(2);
   }
   try {
-    console.log(JSON.stringify(route(query), null, 2));
+    console.log(JSON.stringify((host === "pi" ? routePi : route)(query), null, 2));
   } catch (error) {
     console.error(error.message);
     process.exit(1);
