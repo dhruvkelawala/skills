@@ -4,7 +4,7 @@ Reached from [prep](../SKILL.md#2-prep).
 
 ## Local reviewers
 
-When `delegate_task` is unavailable, the session is outside a T3 thread, or delegation fails with a thread/credential error such as `thread_credential_required`, start fresh local `Agent` subagents for Standards and Spec in parallel in the foreground, using the `reviewers` job's model. Resolve the local `Agent.model` alias from that entry. This is the default route in that case; start it without asking the user. Give each the same `/code-review` brief, pinned base and head, review checkout, spec, and repo-scope rule. Include the full smell baseline in the Standards brief. Keep completed reports if only one axis needs replacement, and stop any still-running attempt before replacing it. The second opinion remains required. If local subagents cannot run, record the missing reports and leave prep incomplete.
+When `delegate_task` is unavailable, the session is outside a T3 thread and Pi Roam, or delegation fails with a thread/credential error such as `thread_credential_required`, start fresh local `Agent` subagents for Standards and Spec in parallel in the foreground, using the `reviewers` job's model. Resolve the local `Agent.model` alias from that entry. This is the default route in that case; start it without asking the user. Give each the same `/code-review` brief, pinned base and head, review checkout, spec, and repo-scope rule. Include the full smell baseline in the Standards brief. Keep completed reports if only one axis needs replacement, and stop any still-running attempt before replacing it. The second opinion remains required. If local subagents cannot run, record the missing reports and leave prep incomplete.
 
 ## Presentation
 

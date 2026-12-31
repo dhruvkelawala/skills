@@ -11,6 +11,8 @@ Invoke as `/eli25 <topic>`. The topic can be a PR number, a stack, a plan file, 
 
 A page comes without asking in two cases. After the intro of a review or a recap, make one when its PR adds a part, changes a flow across parts, or is a stack. When the user says they still don't get a chat answer, the page is the next try. Every other answer stays in chat.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 ## 1. Pick the shape
 
 Read the source first: the diff and PR body, the plan file, the code, the measurements. Then pick sections for what the reader must understand after reading. The rows are suggestions, and each cell names a section's job, not its title. Merge, reorder or drop sections to fit the topic.

@@ -9,6 +9,8 @@ This skill picks up where `apr` and `pr-watch` stop: once a PR is green, it deci
 
 Invoke as `/ship verify <pr>` or `/ship land <bottom-pr> [--force]`, adding `--trusted login,login` and `--repo owner/name` when needed.
 
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
+
 Choose `--trusted` and `--repo` once at the start, as `$FLAGS`, and pass the same `$FLAGS` to every `run` and `verdict check` in this invocation. A later check with fewer flags trusts more people than the first one did.
 
 For GitHub calls, use GraphQL or REST within the shared [API limits](../pr-watch/references/github-api.md). Use the script below for its merge and verdict checks.

@@ -7,13 +7,15 @@ description: Use for /issue-to-pr (issue, spec, ticket, plan or none), /issue-to
 
 Invoke as `/issue-to-pr [<issue number | URL | Linear ticket | plan file>] [stack [<PR>]] [--one-pr] [--merge] [--max-repairs N]`, or `/issue-to-pr <n> resume`.
 
-- Without a work item, the build starts from this conversation. A plan file, such as one `improve` wrote, starts it from that plan. Stage 1 files either one as an issue through `ticket`, then builds that issue.
+- Without a work item, the build starts from this conversation. A plan file, such as one `improve` wrote, starts it from that plan. Stage 1 files either as an issue through `ticket`, then builds it.
 - A spec, an issue with open sub-issues, builds every ticket in it, each in its own thread and PR, stacked on its blocker's PR. `--one-pr` builds them all onto one branch and one PR instead. Follow [spec](references/spec.md).
 - `stack` publishes the work as a new layer on an open stack. See [stacks](references/stacks.md). Without `stack`, the work starts from the base branch stage 1 pins.
 - `--merge` is "land" given at the build's start: the PR lands in stage 7 through `ship land` once it is clean, after the verifier when rule B covers the PR. Only the user adds it. A stacked layer lands only once it is the bottom of its stack.
-- `--max-repairs` sets the repair budget. The default is 10.
-- `--spec <spec>` marks a ticket's build that a spec thread started. [Spec](references/spec.md#a-tickets-build) says what it adds.
+- `--max-repairs` sets the repair budget, 10 by default.
+- `--spec <spec>` marks a ticket's build started by a spec thread, as [spec](references/spec.md#a-tickets-build) says.
 - `resume` continues a stopped run. Follow [resume](references/resume.md).
+
+In Pi Roam (you have `pi__*` tools), first run `cat <this skill's folder>/../hosts/pi-roam.md` in the shell. It gives Pi's call for each T3 tool named here.
 
 After the brief posts, the run continues without waiting. It stops only for a hard blocker, the repair budget, or a gate that only a human can pass. A reply with no tool call ends the turn, so check [stopping](references/stopping.md) before writing one mid-run.
 
@@ -135,7 +137,7 @@ Follow [publish](references/publish.md).
 
 ## 6. Watch
 
-This thread watches its own PR, and T3 wakes it when the PR changes. Follow [watch](references/watch.md).
+T3 wakes this thread when its PR changes. Follow [watch](references/watch.md).
 
 1. Load and follow `/pr-watch <PR URL> --max-repairs <budget left> --run-record <record path>`. Rate findings as stage 3 does. Publish each repair through `/apr --no-watch --skip-review` with the body refreshed for the new head, the repair listed as not re-reviewed, and the body checked. Require every applicable stage 5 bot to cover the pushed head, even when the PR opened ready.
 2. Record each fix with `repairs.mjs add --problem <key>` before publishing, with `--priority` for a review or bot finding and `--asked` for a human's clear request.

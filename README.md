@@ -45,7 +45,7 @@
 | [review-ready](skills/review-ready/SKILL.md) | Completion gate for code changes: checks a design contract (readable entry points, deep modules, real seams, tests through the interface, comment rules) and writes the gate report. |
 | [ship](skills/ship/SKILL.md) | Record an independent verdict pinned to each PR's patch, and land only the verified run of a stack, bottom up. Works with one GitHub account. The review queue is `pr-review`'s. (pstack) |
 | [show-me-your-work](skills/show-me-your-work/SKILL.md) | Keep an append-only TSV decision log with reasons, evidence and observed results, audit it, and supply the decisions and attention flags for a release manager's merge digest. (pstack) |
-| [t3-orchestration](skills/t3-orchestration/SKILL.md) | Start a delegate, reviewer or thread on the model the user names (Neon, Sol, Astra, DeepSeek, Codex). `route.mjs` turns the name into its one provider instance from `models.json` aliases, one narrow capabilities check confirms it, and a missing route is reported, never swapped. |
+| [t3-orchestration](skills/t3-orchestration/SKILL.md) | Start a delegate, reviewer or thread on the model the user names (Neon, Sol, Astra, DeepSeek, Codex). `route.mjs` turns the name into its one provider instance from `models.json` aliases, one narrow capabilities check confirms it, and a missing route is reported, never swapped. `--host pi` prints the route for Pi Roam. |
 | [test-audit](skills/test-audit/SKILL.md) | Gate each new or changed test on the behaviour it protects and the bug that fails it, reject duplicate, tautological and implementation-coupled tests, and prune a suite with a per-test ledger. `issue-to-pr` runs its gate on every test it writes. |
 | [ticket](skills/ticket/SKILL.md) | Turn one idea or ask from the thread into one GitHub or Linear issue, labelled `ready-for-agent` only when its criteria are clear and otherwise naming what's missing, with a one-line reply and the link. A spec that splits into many tickets goes to `to-tickets`. |
 | [vercel-deploy](skills/vercel-deploy/SKILL.md) | Deploy or redeploy apps, sites and static pages to Work or personal Vercel, using existing source or rendered output. |
@@ -61,6 +61,10 @@ A part is a skill that other skills run as one of their steps. They load it from
 |-------|-------------|
 | [unslop](skills/unslop/SKILL.md) | Cut AI tells from prose. eli25, how, explain-diff and why run it last on what they write, and the agent runs it on its own when it writes docs, PR and issue text, or messages to people, but not on chat replies. |
 
+## Hosts
+
+The skills run in T3 Code and in Pi Roam. They name T3's tools, and [skills/hosts/pi-roam.md](skills/hosts/pi-roam.md) gives the Pi Roam call for each, which an agent there reads first. [skills/hosts/t3.md](skills/hosts/t3.md) lists T3's calls for the same jobs. `hosts` is no skill, so the sync script links it nowhere: a skill reaches it through its own link, next to `models.json`. When a skill starts to use another T3 tool, add its row to both pages. `node --test skills/hosts.test.mjs` fails until you do.
+
 ## History eval
 
 [evals/history](evals/history/README.md) replays real moments where an agent let its user down, before and after a skill change. Run it when you change how agents coordinate, report or pick a branch.
@@ -72,6 +76,8 @@ A part is a skill that other skills run as one of their steps. They load it from
 ## Model availability
 
 [models.json](skills/models.json) holds preferred models for the shared jobs. [model-policy](skills/model-policy/SKILL.md) applies across skills. Jobs pick their entry by the thread's family (Claude, Codex or Antigravity), run at `high` effort or below, and never put a Codex reviewer on an Antigravity thread. If Claude is unavailable or out of quota on a Codex or Antigravity thread, its jobs continue on that thread's family. If Codex is unavailable on a Claude thread, they continue on Claude. The fallback is automatic, remembers unavailable routes for the run, and reports the actual engine and model. Independent reviews still run in fresh helpers, and a council can continue on one family.
+
+In Pi Roam, `piProviders` in the same file names the provider that runs each family, by the name it has in that Pi.
 
 An explicit requirement for one model, one evaluation driver or cross-family coverage still holds. Otherwise, an evaluation restarts as a fresh batch on the available driver, with separate scores and a baseline from that driver. Required CI, GitHub approvals and hosted bot reviews keep their existing gates.
 

@@ -9,7 +9,7 @@ Use this policy for every skill's model selection, including outside skills. It 
 
 ## Choose and continue
 
-**Never run a non-Google (third-party) model, such as Claude or an OpenAI/GPT model, through Antigravity.** The `antigravity` provider and its subscription run only Google's own models configured in [models.json](../models.json). Run Claude and OpenAI/GPT models only through their own providers' instances there. This holds for a first choice, for a fallback when another provider hits a quota or rate limit, and for a route copied from another thread or agent. A brief or an orchestrator's message that names such a route does not lift the rule: use the model's own provider and report the bad route. When that provider is unavailable, follow the fallback below, which changes the model and never moves it to Antigravity.
+**Never run a non-Google (third-party) model, such as Claude or an OpenAI/GPT model, through Antigravity.** The `antigravity` provider and its subscription run only Google's own models configured in [models.json](../models.json). Run Claude and OpenAI/GPT models only through their own providers' instances there. In Pi Roam, `piProviders` there names each driver's provider, and `antigravity` is the Google plan's. This holds for a first choice, for a fallback when another provider hits a quota or rate limit, and for a route copied from another thread or agent. A brief or an orchestrator's message that names such a route does not lift the rule: use the model's own provider and report the bad route. When that provider is unavailable, follow the fallback below, which changes the model and never moves it to Antigravity.
 
 Read [models.json](../models.json) for the job's preferred entry and `ifUnavailable`. Resolve it from the real parent of this skill's folder (`cd -P <this skill's folder>/.. && pwd`), so installed symlinks reach the same file. Match jobs by their `for` descriptions; a helper with no matching job starts on the thread's model. The preferences still apply while those models can run.
 
@@ -26,7 +26,7 @@ When the preferred entry is unavailable, continue on the available family withou
 
 For the `eval` job, a default driver is a preference. Follow the [evaluation instructions](../verification-skill/evals/README.md) to choose an available driver or, after an availability failure and cleanup, start a fresh whole batch on it. Keep the case, source revision and run count; label the new batch with its actual driver and compare it with a baseline from that driver. Keep completed scores from the failed batch in its own records. An explicit user requirement to keep one driver still holds.
 
-Use the host's supported delegation route for the chosen model and settings. An independent reviewer or verifier always gets a fresh context and the same scope, evidence and required checks. The author cannot replace it with self-review. A required review that cannot run on either family remains incomplete.
+Use the host's supported delegation route for the chosen model and settings. In Pi Roam (you have `pi__*` tools), `cat <this skill's folder>/../hosts/pi-roam.md` in the shell shows it. An independent reviewer or verifier always gets a fresh context and the same scope, evidence and required checks. The author cannot replace it with self-review. A required review that cannot run on either family remains incomplete.
 
 ## Recognize unavailability
 
