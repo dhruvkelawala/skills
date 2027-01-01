@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-25",
+  "checked": "2027-01-01",
   "watch": {
     "approvedProviders": [
       "typesafe-ai",
@@ -45,7 +45,8 @@
       "gateway:microsoft/microsoft-decision-1": "Older version; decision-1.1 is in the bakeoff.",
       "decisionmodels:s1-pro-3": "Older mammoth-1 build, retiring 28 January 2027; s1-pro-5 is in the bakeoff.",
       "decisionmodels:torchcast-ai/torchcast-decision-4b": "At most 16 options and 4,096 input tokens.",
-      "gateway:langchain/raven-1": "No route that disallows prompt training (watch of 25 December 2026)."
+      "gateway:langchain/raven-1": "No route that disallows prompt training (watch of 25 December 2026).",
+      "gateway:nace-ai/drex-max-v2.5": "No route that disallows prompt training (watch of 1 January 2027)."
     }
   },
   "contestants": [
@@ -88,9 +89,9 @@
         "header": "Authorization",
         "prefix": "Bearer "
       },
-      "pricePerMillionInput": 0.021,
-      "source": "https://docs.typesafe.ai/models (checked 2026-12-17)",
-      "note": "Direct to TypeSafe. $0.021 is the launch price until 31 December 2026; $0.042 after."
+      "pricePerMillionInput": 0.042,
+      "source": "https://docs.typesafe.ai/models (checked 2027-01-01)",
+      "note": "Direct to TypeSafe. Standard price from 1 January 2027; the December runs used the $0.021 launch price."
     },
     {
       "id": "gw-jev-1.16",
@@ -103,9 +104,9 @@
         "header": "Authorization",
         "prefix": "Bearer "
       },
-      "pricePerMillionInput": 0.021,
+      "pricePerMillionInput": 0.042,
       "note": "Through Vercel AI Gateway with the no-training filter; latency includes the Gateway hop.",
-      "source": "https://ai-gateway.vercel.sh/v1/models (typesafe-ai/jev-1.16.0, checked 2026-12-17)"
+      "source": "https://ai-gateway.vercel.sh/v1/models (typesafe-ai/jev-1.16.0, checked 2027-01-01)"
     },
     {
       "id": "gw-mammoth-1",
