@@ -33,8 +33,8 @@ Accuracy averaged over both wordings. A failed, refused or unsupported call coun
 | `perplexity/pplx-decider-flash-v1.3` | 89.6% | 90.3% | 92.9% | 78.2% | **87.1%** | 190 ms | under $0.01 |
 | `google/gemini-decision-2` | 81.5% | 81.5% | 92.0% | 82.8% | **85.4%** | 170 ms | $0.02–0.12 |
 | `google/gemini-decision-1` | 78.9% | 80.8% | 94.8% | 80.5% | **85.4%** | 245 ms | $0.03–0.11 |
-| Jev 1.16 through the Gateway | 81.2% | 81.8% | 92.5% | 81.0% | **85.1%** | 210 ms | $0.01–0.04 |
-| Jev 1.16 direct | 80.5% | 80.8% | 93.4% | 81.0% | **85.1%** | 145 ms | $0.01–0.04 |
+| Jev 1.16 through the Gateway | 81.2% | 81.8% | 92.5% | 81.0% | **85.1%** | 210 ms | $0.02–0.07 |
+| Jev 1.16 direct | 80.5% | 80.8% | 93.4% | 81.0% | **85.1%** | 145 ms | $0.02–0.07 |
 | `microsoft/decision-1.1` | 83.8% | 83.4% | 91.0% | 78.7% | **84.4%** | 300 ms | $0.01–0.04 |
 | Jev 1.14 through the Gateway | 79.5% | 80.8% | 90.6% | 81.6% | **84.3%** | 205 ms | $0.02–0.07 |
 | Jev 1.14 direct | 78.9% | 81.5% | 89.2% | 81.0% | **83.9%** | 140 ms | $0.02–0.07 |
@@ -43,7 +43,7 @@ Accuracy averaged over both wordings. A failed, refused or unsupported call coun
 | `baseten/joey-1` | 91.6% | 92.9% | 75.0% | 64.9% | **77.6%** | 220 ms | under $0.02 |
 | `s1-fast-2` (Blink v0.3, Decision Models EU) | – | – | 87.3% | 76.4% | – | 180 ms | under $0.02 |
 
-REAX 1.5 and `s1-pro-5` take at most 64 options per question and `s1-fast-2` at most 16 (26 by 25 December), so they answered no 77-topic routing and, for `s1-fast-2`, no routing at all. Gateway models were called through Vercel AI Gateway with the no-training filter and an `only` filter pinning each model's provider, so their latency includes the Gateway hop (about 65 ms, from Jev direct against Jev through the Gateway). Decision Models' models ran on its EU tier. Cost is what each call was billed where the provider reported it, otherwise list price times reported input tokens. Jev 1.16's cost is TypeSafe's launch price, half the standard price, until 31 December 2026.
+REAX 1.5 and `s1-pro-5` take at most 64 options per question and `s1-fast-2` at most 16 (26 by 25 December), so they answered no 77-topic routing and, for `s1-fast-2`, no routing at all. Gateway models were called through Vercel AI Gateway with the no-training filter and an `only` filter pinning each model's provider, so their latency includes the Gateway hop (about 65 ms, from Jev direct against Jev through the Gateway). Decision Models' models ran on its EU tier. Cost is what each call was billed where the provider reported it, otherwise list price times reported input tokens. Jev 1.16 is shown at TypeSafe's standard price, $0.042 per million input tokens from 1 January 2027; the December runs were billed at the launch price, half that.
 
 REAX 1.4, which tied the top group on 7 December (93.8% on 64-topic routing, 93.9% grounding, 82.8% document match), was switched off on 16 December. REAX 1.5 replaces it and needs the account to accept Decision Models' Terms 1.7.0.
 
@@ -75,7 +75,7 @@ The weekly watch found four new models with a no-training route through an appro
 | `s1-fast-tee` (Decision Models EU, attested hardware) | – | – | 87.3% | 76.4% | – | 160 ms | $0.01–0.03 |
 | `s1-vision-2` (Decision Models EU) | – | – | 87.3% | 76.4% | – | 180 ms | $0.01–0.02 |
 | `baseten/mammoth-1`, control | 95.5% | 95.5% | 95.8% | 81.6% | **90.9%** | 285 ms | $0.03–0.11 |
-| Jev 1.16 direct, control | 80.8% | 81.8% | 93.4% | 81.6% | **85.6%** | 190 ms | $0.01–0.04 |
+| Jev 1.16 direct, control | 80.8% | 81.8% | 93.4% | 81.6% | **85.6%** | 190 ms | $0.02–0.07 |
 
 Both Decision Models variants take at most 26 options per question, so they answered no routing. Latency from this machine was 33 ms slower for Mammoth and 49 ms slower for Jev than on 17 December, so compare the new models' latency with these controls, not with the main table.
 
@@ -111,17 +111,18 @@ Both Decision Models variants take at most 26 options per question, so they answ
 - Eleven Gateway decision models have no route that disallows prompt training, so they were left out: `nace-ai/drex-max-v2` and `drex-max-v1.2`, `subquadratic/subq-snap-1.3`, `liquid/d1.3-ultra`, `d1.2-ultra` and `d1.2`, `heygen/heygen-decision-1` and its turbo, `modaic/mo`, `convaiinnovations/laya` and `scaledown/scaledown-classify-1`.
 - Torchcast Decision 4B on Decision Models takes at most 16 options and 4,096 input tokens; it was not added.
 - LangChain's `langchain/raven-1`, a model for judging whole agent trajectories that reached the Gateway by 25 December, has no route that disallows prompt training, so it was left out.
+- `nace-ai/drex-max-v2.5`, on the Gateway by 1 January 2027, has no route that disallows prompt training either, so it was left out.
 
 ## Limits
 
 - One run per call, no repeats; wording-to-wording spread was 0 to 3 points on the large tasks.
 - Two of the three large tasks come from one private product, in English.
-- Prices and model versions are as of 17 December 2026, and 25 December for the four new models; the Gateway catalogue and the community indexes change weekly.
+- Prices and model versions are as of 17 December 2026, 25 December for the four new models, and 1 January 2027 for Jev 1.16's price; the Gateway catalogue and the community indexes change weekly.
 
 ## Spend
 
 About $4.75 for the 7 December runs. On 17 December, about $1.83 for the Jev 1.16 runs and about $4.90 for this full run: $2.19 held-out and $2.69 development, including REAX 1.5.
-On 25 December, about $0.60 for the four new models and the two controls, held-out only.
+On 25 December, about $0.60 for the four new models and the two controls, held-out only. On 1 January 2027, nothing: the week's changes needed no run.
 
 ## Reproduce
 

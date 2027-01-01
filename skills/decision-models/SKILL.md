@@ -46,7 +46,7 @@ Held-out accuracy from [the bakeoff](bakeoff/report.md) (17 December 2026), on c
 | `perplexity/pplx-decider-v1.3` | 91.9% | 91.5% | 82.2% | 240 ms | under $0.02 |
 | `baseten/joey-1` | 91.6% | 75.0% | 64.9% | 220 ms | under $0.02 |
 | `google/gemini-decision-2` | 81.5% | 92.0% | 82.8% | 170 ms | $0.02–0.12 |
-| `typesafe-ai/jev-1.16.0` (direct) | 80.5% | 93.4% | 81.0% | 145 ms | $0.01–0.04 until 31 Dec 2026, then $0.02–0.07 |
+| `typesafe-ai/jev-1.16.0` (direct) | 80.5% | 93.4% | 81.0% | 145 ms | $0.02–0.07 |
 
 Pick the first that fits:
 
